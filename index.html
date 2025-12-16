@@ -273,8 +273,6 @@ select option:hover {
   <form
     id="awardsForm"
     class="card"
-    action="https://formspree.io/f/mzznajod"
-    method="POST"
   >
     <h1>Jävla Award Show 2025 <br>Nomination Voting</h1>
 
@@ -355,184 +353,140 @@ select option:hover {
     </div>
   </form>
 
-  <script>
-    // === STAR GENERATOR ===
-    const container = document.getElementById('stars');
-    const COUNT = 40;
+<script>
+  // === STAR GENERATOR ===
+  const container = document.getElementById('stars');
+  const COUNT = 40;
 
-    for (let i = 0; i < COUNT; i++) {
-      const star = document.createElement('span');
-      star.className = 'star';
+  for (let i = 0; i < COUNT; i++) {
+    const star = document.createElement('span');
+    star.className = 'star';
 
-      const size = Math.random() * 2 + 1;
-      star.style.width = size + 'px';
-      star.style.height = size + 'px';
-      star.style.left = Math.random() * 100 + '%';
-      star.style.top = Math.random() * 120 + 'vh';
+    const size = Math.random() * 2 + 1;
+    star.style.width = size + 'px';
+    star.style.height = size + 'px';
+    star.style.left = Math.random() * 100 + '%';
+    star.style.top = Math.random() * 120 + 'vh';
 
-      const floatTime = 20 + Math.random() * 20;
-      const twinkleTime = 2 + Math.random() * 3;
+    const floatTime = 20 + Math.random() * 20;
+    const twinkleTime = 2 + Math.random() * 3;
 
-      star.style.animationDuration =
-        `${floatTime}s, ${twinkleTime}s`;
-      star.style.animationDelay =
-        `${Math.random() * 20}s, ${Math.random() * 3}s`;
+    star.style.animationDuration = `${floatTime}s, ${twinkleTime}s`;
+    star.style.animationDelay = `${Math.random() * 20}s, ${Math.random() * 3}s`;
 
-      container.appendChild(star);
+    container.appendChild(star);
+  }
+
+  // === MULTI-STEP LOGIC ===
+  const categories = [
+    { name: "Best Aim", description: "Sharpest shooter in the server." },
+    { name: "Most Improved Player", description: "Noticeable growth in skill." },
+    { name: "Grinder Award", description: "Spends the most time leveling up or farming." },
+    { name: "Most Annoying (in a fun way)", description: "Lovable troll." },
+    { name: "Most Chill Player", description: "Master Oogway type shit." },
+    { name: "Most Bullied (lovingly)", description: "The one everyone teases." },
+    { name: "Most Active Member", description: "Never leaves the server." },
+    { name: "Jam Hero", description: "Who gives good musical live." },
+    { name: "Fashion Icon", description: "Coolest profile pic/avatar." },
+    { name: "Meme Lord", description: "Best at dropping memes." },
+    { name: "Chaos Agent", description: "Always stirring things up." },
+    { name: "Sleepless Award", description: "Always pulling all-nighters." },
+    { name: "Bhanja Award", description: "Visits like a mama ghar (once or twice a year)." },
+    { name: "Best Driver", description: "Good at driving in game." }
+  ];
+
+  const nominations = categories.map(() => ({ nominee: "" }));
+  let currentIndex = 0;
+
+  const form = document.getElementById("awardsForm");
+  const stepIndicator = document.getElementById("stepIndicator");
+  const categoryDisplay = document.getElementById("categoryDisplay");
+  const categoryDescription = document.getElementById("categoryDescription");
+  const nomineeSelect = document.getElementById("nomineeSelect");
+
+  const prevBtn = document.getElementById("prevBtn");
+  const nextBtn = document.getElementById("nextBtn");
+  const submitBtn = document.getElementById("submitBtn");
+
+  function renderStep() {
+    const total = categories.length;
+    const cat = categories[currentIndex];
+
+    stepIndicator.textContent = `Category ${currentIndex + 1} of ${total}`;
+    categoryDisplay.textContent = cat.name;
+    categoryDescription.textContent = cat.description;
+
+    // Restore nominee selection for this category
+    const savedNominee = nominations[currentIndex].nominee || "";
+    nomineeSelect.value = savedNominee;
+  }
+
+  function saveCurrentStep() {
+    nominations[currentIndex].nominee = nomineeSelect.value;
+  }
+
+  function updateButtons() {
+    const total = categories.length;
+
+    prevBtn.style.display = currentIndex === 0 ? "none" : "inline-block";
+
+    if (currentIndex === total - 1) {
+      nextBtn.style.display = "none";
+      submitBtn.style.display = "inline-block";
+    } else {
+      nextBtn.style.display = "inline-block";
+      submitBtn.style.display = "none";
+    }
+  }
+
+  nextBtn.addEventListener("click", () => {
+    if (!nomineeSelect.value) {
+      alert("Please select a nominee for this category before continuing.");
+      return;
     }
 
-    // === MULTI-STEP LOGIC ===
+    saveCurrentStep();
 
-    const categories = [
-      {
-        name: "Best Aim",
-        description: "Sharpest shooter in the server."
-      },
-      {
-        name: "Most Improved Player",
-        description: "Noticeable growth in skill."
-      },
-      {
-        name: "Grinder Award",
-        description: "Spends the most time leveling up or farming."
-      },
-      {
-        name: "Most Annoying (in a fun way)",
-        description: "Lovable troll."
-      },
-      {
-        name: "Most Chill Player",
-        description: "Master Oogway type shit."
-      },
-      {
-        name: "Most Bullied (lovingly)",
-        description: "The one everyone teases."
-      },
-      {
-        name: "Most Active Member",
-        description: "Never leaves the server."
-      },
-      {
-        name: "Jam Hero",
-        description: "Who gives good musical live."
-      },
-      {
-        name: "Fashion Icon",
-        description: "Coolest profile pic/avatar."
-      },
-      {
-        name: "Meme Lord",
-        description: "Best at dropping memes."
-      },
-      {
-        name: "Chaos Agent",
-        description: "Always stirring things up."
-      },
-      {
-        name: "Sleepless Award",
-        description: "Always pulling all-nighters."
-      },
-      {
-        name: "Bhanja Award",
-        description: "Visits like a mama ghar (once or twice a year)."
-      },
-      {
-        name: "Best Driver",
-        description: "Good at driving in game."
-      }
-    ];
-
-    const nominations = categories.map(() => ({ nominee: "" }));
-
-    let currentIndex = 0;
-
-    const form = document.getElementById("awardsForm");
-    const stepIndicator = document.getElementById("stepIndicator");
-    const categoryDisplay = document.getElementById("categoryDisplay");
-    const categoryDescription = document.getElementById("categoryDescription");
-    const nomineeSelect = document.getElementById("nomineeSelect");
-
-    const prevBtn = document.getElementById("prevBtn");
-    const nextBtn = document.getElementById("nextBtn");
-    const submitBtn = document.getElementById("submitBtn");
-
-    function renderStep() {
-      const total = categories.length;
-      const cat = categories[currentIndex];
-
-      stepIndicator.textContent = `Category ${currentIndex + 1} of ${total}`;
-      categoryDisplay.textContent = cat.name;
-      categoryDescription.textContent = cat.description;
-
-      // Restore nominee selection for this category
-      const savedNominee = nominations[currentIndex].nominee || "";
-      nomineeSelect.value = savedNominee || "";
+    if (currentIndex < categories.length - 1) {
+      currentIndex++;
+      renderStep();
+      updateButtons();
     }
+  });
 
-    function saveCurrentStep() {
-      nominations[currentIndex].nominee = nomineeSelect.value;
+  prevBtn.addEventListener("click", () => {
+    saveCurrentStep();
+    if (currentIndex > 0) {
+      currentIndex--;
+      renderStep();
+      updateButtons();
     }
+  });
 
-    function updateButtons() {
-      const total = categories.length;
+  // ✅ FINAL SUBMIT: DO NOT SUBMIT. SHOW "VOTING OVER" CARD INSTEAD.
+  form.addEventListener("submit", (e) => {
+    e.preventDefault(); // ⛔ stop actual submission
 
-      prevBtn.style.display = currentIndex === 0 ? "none" : "inline-block";
+    saveCurrentStep();
 
-      if (currentIndex === total - 1) {
-        nextBtn.style.display = "none";
-        submitBtn.style.display = "inline-block";
-      } else {
-        nextBtn.style.display = "inline-block";
-        submitBtn.style.display = "none";
-      }
-    }
+    // Replace the form with the "voting over" card
+    form.outerHTML = `
+      <div class="card" style="text-align:center;">
+        <h1>Jävla Award Show 2025</h1>
+        <div class="subtitle" style="margin-top:1rem; font-size:1.1rem;">
+          <strong style="font-size:1.35rem; display:block; margin-bottom:0.6rem;">
+            THE VOTING IS ALREADY OVER DUMBASS
+          </strong>
+          Come back next year.
+        </div>
+      </div>
+    `;
+  });
 
-    nextBtn.addEventListener("click", () => {
-      if (!nomineeSelect.value) {
-        alert("Please select a nominee for this category before continuing.");
-        return;
-      }
-
-      saveCurrentStep();
-
-      if (currentIndex < categories.length - 1) {
-        currentIndex++;
-        renderStep();
-        updateButtons();
-      }
-    });
-
-    prevBtn.addEventListener("click", () => {
-      saveCurrentStep();
-      if (currentIndex > 0) {
-        currentIndex--;
-        renderStep();
-        updateButtons();
-      }
-    });
-
-    form.addEventListener("submit", () => {
-      saveCurrentStep();
-
-      const oldHidden = form.querySelectorAll(".generated-field");
-      oldHidden.forEach(el => el.remove());
-
-      nominations.forEach((entry, index) => {
-        const catName = categories[index].name;
-
-        const nomineeField = document.createElement("input");
-        nomineeField.type = "hidden";
-        nomineeField.className = "generated-field";
-        nomineeField.name = `${catName} - Nominee`;
-        nomineeField.value = entry.nominee;
-        form.appendChild(nomineeField);
-      });
-    });
-
-    // Initial render
-    renderStep();
-    updateButtons();
-  </script>
+  // Initial render
+  renderStep();
+  updateButtons();
+</script>
 
 </body>
 </html>
