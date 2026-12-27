@@ -207,7 +207,7 @@
     // A long gap means the tab was hidden: carry on from where we were.
     if (last !== undefined) clock += Math.min(0.1, Math.max(0, now - last) / 1000);
     last = now;
-    render(clock);
+    if (canvas.offsetParent !== null || canvas.getClientRects().length) render(clock);
     if (!still.matches) requestAnimationFrame(frame);
   }
   build();

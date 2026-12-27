@@ -20,10 +20,11 @@ let current = 0;
 let busy = false;
 
 // ---------- Scenes ----------
-const focusOn = { board: "boardTitle", stage: "catName", finale: "finaleTitle" };
+const focusOn = { casino: "casinoTitle", board: "boardTitle", stage: "catName", finale: "finaleTitle" };
 function go(scene) {
-  for (const s of ["opening", "board", "stage", "finale"]) $(s).hidden = s !== scene;
+  for (const s of ["opening", "casino", "board", "stage", "finale"]) $(s).hidden = s !== scene;
   document.body.classList.toggle("playing", scene !== "opening");
+  document.body.classList.toggle("in-casino", scene === "casino");
   if (scene === "board") drawBoard();
   $(focusOn[scene])?.focus({ preventScroll: true });
   scrollTo(0, 0);
@@ -260,7 +261,7 @@ puff.width = puff.height = 128;
   g.fillStyle = soft;
   g.fillRect(0, 0, 128, 128);
 }
-function driftTo(change) {
+function driftTo(change, staysBusy = false) {
   if (calm.matches) { setBusy(false); change(); return; }
   setBusy(true);
   sound.screech();
@@ -306,7 +307,7 @@ function driftTo(change) {
     if (t < 1.05) drawCar(g, spot(t), scale);
     if (!swapped && t > 0.85) {
       swapped = true;
-      setBusy(false);
+      if (!staysBusy) setBusy(false);
       change();
     }
     if (t < 2) requestAnimationFrame(frame);
@@ -419,7 +420,7 @@ $("setupForm").onsubmit = () => {
   });
   save();
   if (!$("stage").hidden && show[current]) open(current);
-  else if ($("opening").hidden) go("board");
+  else if (!$("board").hidden || !$("finale").hidden) go("board");
   progress();
 };
 $("addBtn").onclick = () => {
@@ -435,7 +436,20 @@ $("setup").onclose = () => { $("resetBtn").textContent = "Hide all winners again
 $("cancelBtn").onclick = () => $("setup").close();
 
 // ---------- Controls ----------
-$("startBtn").onclick = () => driftTo(() => go("board"));
+// Start the show: drift, then on through the casino wall. The casino has its own address
+// (#casino). The category board is not linked from it yet, and lives at #board.
+const fromAddress = () => ({ "#casino": "casino", "#board": "board" })[location.hash] || "opening";
+function enterCasino() {
+  history.pushState(null, "", "#casino");
+  setBusy(false);
+  go("casino");
+}
+$("startBtn").onclick = () => {
+  if (busy) return;
+  if (calm.matches) enterCasino();
+  else driftTo(() => casino.crash(enterCasino), true);
+};
+addEventListener("popstate", () => { if (!busy) go(fromAddress()); });
 $("spinBtn").onclick = spin;
 $("revealBtn").onclick = reveal;
 $("backBtn").onclick = () => go("board");
@@ -448,4 +462,4 @@ addEventListener("resize", () => {
 });
 document.fonts.load('700 20px "Barlow Condensed"');
 document.fonts.load('20px Anton');
-progress();
+go(fromAddress());
