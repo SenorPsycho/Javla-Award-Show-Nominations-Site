@@ -30,8 +30,9 @@ body {
 button { font: inherit; cursor: pointer; }
 :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 h2:focus { outline: none; }
-.stars { display: flex; gap: 2px; margin-right: .6rem; font-size: 1.5rem; line-height: 1; color: #ffffff40; }
-.stars .on { color: var(--sun); }
+/* Six wanted stars, flashing white: the cops have lost sight of you but are still searching. */
+.stars { margin-right: .6rem; font-size: 1.6rem; line-height: 1; letter-spacing: .06em; white-space: nowrap; color: #fff; animation: searching 1s linear infinite; }
+@keyframes searching { 0%, 46% { color: #fff; } 54%, 96% { color: #ffffff38; } 100% { color: #fff; } }
 .plain { min-height: 40px; padding: .3rem .8rem; border: 1px solid #ffffff55; border-radius: 6px; background: none; color: var(--cream); }
 .plain:hover { background: #ffffff1c; }
 
@@ -111,7 +112,8 @@ dialog :focus-visible { outline-color: #b3155b; outline-offset: 1px; }
   .bar { flex-wrap: wrap; font-size: .92rem; }
   .bar-title { display: none; }
   .bar-progress { padding-left: 0; }
-  .stars { font-size: 1.1rem; margin: 0; }
+  .bar { gap: .4rem; padding-inline: .7rem; }
+  .stars { font-size: .95rem; letter-spacing: 0; margin: 0; }
   .plain { padding: .3rem .5rem; }
   #opening { padding-top: 12vh; }
   .winners { columns: 1; }
@@ -119,6 +121,6 @@ dialog :focus-visible { outline-color: #b3155b; outline-offset: 1px; }
   .edit .small { justify-self: start; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .plate.firing::after { animation: none; }
+  .stars, .plate.firing::after { animation: none; }
   .set::after { transition: none; }
 }
