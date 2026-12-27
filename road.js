@@ -158,9 +158,11 @@
     }
     g.globalAlpha = 1;
 
-    // The spacing keeps one or two palms on screen, whatever its width.
-    const reach = w + h * CROWN;
-    each(reach / 1.8, w * 0.17, drive * 0.86, h * 0.4, (x, i) => {
+    // The spacing keeps one or two palms on screen, whatever its width. Lamps share
+    // it and stand halfway between palms, so the two never line up.
+    const spacing = (w + h * CROWN) / 1.8;
+    const firstPalm = w * 0.17;
+    each(spacing, firstPalm, drive, h * 0.4, (x, i) => {
       const size = 1 - 0.1 * (Math.abs(i * 7) % 3) / 2;
       const flip = i % 2 ? -1 : 1;
       g.save();
@@ -187,7 +189,7 @@
       g.fill();
     });
 
-    each(Math.max(w / 2.2, h * 0.62), w * 0.62, drive, h * 0.4, (x) => {
+    each(spacing, firstPalm + spacing / 2, drive, h * 0.4, (x) => {
       const top = h * (ROAD - 0.006) - lamp.height;
       const bulb = x + lamp.width * 0.675;
       g.drawImage(glow, bulb - glow.width / 2, top + lamp.height * 0.05 - glow.height / 2);
