@@ -1,7 +1,7 @@
 // Ways to reach a game: a live lobby over the internet, or a practice game with bots
 // that runs right here. Both offer send() and leave(), and report through the same events.
 const net = (() => {
-  const server = LOBBY_SERVER || (/\.github\.io$|^$/.test(location.hostname) ? null : location.origin);
+  const server = /\.github\.io$|^$/.test(location.hostname) ? LOBBY_SERVER || null : location.origin;
 
   async function open(categories) {
     if (!server) throw new Error("Live lobbies aren't switched on yet. You can still try it with bots.");
