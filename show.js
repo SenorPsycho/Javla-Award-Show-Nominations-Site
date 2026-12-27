@@ -79,8 +79,6 @@ function go(scene) {
 function progress() {
   const done = show.filter((c) => c.revealed).length;
   $("progress").textContent = `${done} of ${show.length} revealed` + (saveWorks ? "" : " (not saved in this browser)");
-  // Wanted level: five stars once every winner is out.
-  $("stars").replaceChildren(...[1, 2, 3, 4, 5].map((n) => el("span", "★", done && n <= Math.max(1, Math.floor((done / show.length) * 5)) ? "on" : "")));
 }
 function el(tag, text, className) {
   const node = document.createElement(tag);
