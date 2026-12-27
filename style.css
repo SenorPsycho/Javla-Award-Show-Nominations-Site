@@ -53,7 +53,12 @@ main { flex: 1; display: grid; padding: clamp(1rem, 3vh, 2.5rem) 1rem; }
 #startBtn { margin-top: auto; }
 .title { margin: 0; text-align: center; font: 400 1rem/1 var(--display); text-transform: uppercase; color: var(--cream); }
 .title span { display: block; }
-.title-name { font-size: min(27vw, 27vh, 17rem); line-height: 1.25; }
+.title-name {
+  font-size: min(27vw, 27vh, 17rem); line-height: 1.25; padding: 0 .06em;
+  background: linear-gradient(#fff3c9 22%, #ffb15e 42%, #ff4f93 64%, #7a2bb0 90%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 1px #1d0b2e) drop-shadow(.018em .018em 0 #1d0b2e);
+}
 .title-show { font-size: min(6.4vw, 6.2vh, 3.6rem); letter-spacing: .06em; }
 
 /* Category board: steel targets */
