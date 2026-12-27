@@ -1,13 +1,17 @@
-// All sound is made here with Web Audio: an original synth loop plus the show's effects.
+// All sound is made here with Web Audio: an original darksynth track plus the show's effects.
 // Browsers keep a page silent until the first click or key press, so it starts then.
 const sound = (() => {
   const button = document.getElementById("soundBtn");
-  let audio, master, music, effects, hiss;
+  let audio, master, music, effects, hiss, synths, bassIn, echo, room;
   let muted = false;
+  const STEP = 60 / 126 / 4; // one sixteenth note, in seconds
 
   function setUp() {
     audio = new AudioContext();
     const limiter = audio.createDynamicsCompressor();
+    limiter.threshold.value = -12;
+    limiter.knee.value = 8;
+    limiter.ratio.value = 10;
     master = audio.createGain();
     music = audio.createGain();
     effects = audio.createGain();
@@ -19,6 +23,31 @@ const sound = (() => {
     hiss = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
     const data = hiss.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    // Synths go through one volume that dips on every kick, which gives the track its pump.
+    synths = audio.createGain();
+    synths.connect(music);
+    bassIn = audio.createWaveShaper();
+    bassIn.curve = Float32Array.from({ length: 1024 }, (_, i) => Math.tanh((i / 511.5 - 1) * 3.2));
+    bassIn.oversample = "2x";
+    const bassLevel = audio.createGain();
+    bassLevel.gain.value = 0.38;
+    bassIn.connect(bassLevel).connect(synths);
+    echo = audio.createDelay(1);
+    echo.delayTime.value = STEP * 3;
+    const feedback = audio.createGain();
+    feedback.gain.value = 0.38;
+    echo.connect(feedback).connect(echo);
+    echo.connect(synths);
+    room = audio.createConvolver();
+    const tail = audio.createBuffer(2, audio.sampleRate * 1.1, audio.sampleRate);
+    for (const side of [0, 1]) {
+      const wave = tail.getChannelData(side);
+      for (let i = 0; i < wave.length; i++) wave[i] = (Math.random() * 2 - 1) * (1 - i / wave.length) ** 3;
+    }
+    room.buffer = tail;
+    const wet = audio.createGain();
+    wet.gain.value = 0.35;
+    room.connect(wet).connect(music);
     audio.onstatechange = label;
   }
   const playing = () => !!audio && audio.state === "running" && !muted;
@@ -44,7 +73,7 @@ const sound = (() => {
     gain.connect(out);
     return gain;
   }
-  function tone(out, at, { freq, to = freq, length, volume, type = "sawtooth", cutoff, attack, detune = 0 }) {
+  function tone(out, at, { freq, to = freq, length, volume, type = "sawtooth", cutoff, cutoffTo, q = 1, attack, detune = 0 }) {
     const osc = audio.createOscillator();
     osc.type = type;
     osc.detune.value = detune;
@@ -54,7 +83,9 @@ const sound = (() => {
     if (cutoff) {
       const low = audio.createBiquadFilter();
       low.type = "lowpass";
+      low.Q.value = q;
       low.frequency.setValueAtTime(cutoff, at);
+      if (cutoffTo) low.frequency.exponentialRampToValueAtTime(cutoffTo, at + length * 0.8);
       low.connect(end);
       end = low;
     }
@@ -75,30 +106,62 @@ const sound = (() => {
     source.stop(at + length + 0.02);
   }
 
-  // ---------- Music: four bars, 96 beats a minute ----------
-  const STEP = 60 / 96 / 4;
-  const BARS = [
-    { bass: 55, chord: [220, 261.6, 329.6, 493.9] },
-    { bass: 43.65, chord: [220, 261.6, 349.2, 392] },
-    { bass: 65.41, chord: [196, 261.6, 329.6, 493.9] },
-    { bass: 49, chord: [196, 246.9, 293.7, 440] }
+  // ---------- Music: 24 bars in E minor, 126 beats a minute ----------
+  const note = (n) => 440 * 2 ** ((n - 69) / 12); // MIDI note number to pitch
+  const ROOTS = [28, 28, 31, 29, 28, 28, 24, 26]; // E E G F, E E C D
+  const BASS = [0, 0, null, 0, 12, null, 0, 0, null, 0, 12, 0, null, 0, 10, 12];
+  const ARP = [0, 7, 12, 15, 12, 7, 10, 12];
+  // The lead, eight bars long: [bar, sixteenth, note, length in sixteenths]
+  const LEAD = [
+    [0, 0, 76, 6], [0, 6, 79, 2], [0, 8, 78, 4], [0, 12, 74, 4], [1, 0, 71, 10], [1, 12, 74, 4],
+    [2, 0, 74, 6], [2, 6, 79, 6], [2, 12, 81, 4], [3, 0, 77, 8], [3, 8, 76, 4], [3, 12, 72, 4],
+    [4, 0, 76, 6], [4, 6, 79, 2], [4, 8, 83, 8], [5, 0, 81, 6], [5, 6, 79, 6], [5, 12, 78, 4],
+    [6, 0, 79, 6], [6, 6, 76, 6], [6, 12, 72, 4], [7, 0, 74, 8], [7, 8, 78, 4], [7, 12, 81, 4]
   ];
-  const RIFF = [0, 2, 1, 3, 2, 1, 3, 2, 0, 2, 3, 1, 2, 3, 1, 2];
   let timer, step = 0, nextAt = 0;
   // Planned over a second ahead, so a slowed background tab doesn't stutter.
   function schedule() {
     if (nextAt < audio.currentTime) nextAt = audio.currentTime + 0.06;
-    for (; nextAt < audio.currentTime + 1.3; nextAt += STEP, step++) {
-      const { bass, chord } = BARS[Math.floor(step / 16) % 4];
-      const s = step % 16;
-      if (s === 0) for (const freq of chord) for (const detune of [-7, 7])
-        tone(music, nextAt, { freq, detune, length: STEP * 17, volume: 0.045, cutoff: 1100, attack: 0.25 });
-      if (s % 2 === 0) tone(music, nextAt, { freq: bass * (s % 8 === 6 ? 4 : 2), length: STEP * 1.9, volume: 0.3, cutoff: 520 });
-      if (s % 4 === 0) tone(music, nextAt, { freq: 150, to: 45, length: 0.28, volume: 0.75, type: "sine" });
-      if (s % 8 === 4) noise(music, nextAt, { length: 0.22, volume: 0.32, type: "bandpass", from: 1900, to: 1200 });
-      if (s % 4 === 2) noise(music, nextAt, { length: 0.06, volume: 0.14, type: "highpass", from: 8000 });
-      tone(music, nextAt, { freq: chord[RIFF[s]] * 2, length: 0.3, volume: 0.06, type: "triangle" });
+    for (; nextAt < audio.currentTime + 1.3; nextAt += STEP, step++) playStep(nextAt, Math.floor(step / 16) % 24, step % 16);
+  }
+  function playStep(at, bar, s) {
+    const root = ROOTS[bar % 8];
+    const breakdown = bar >= 20; // four bars without the kick, then it slams back in
+    const minor = bar % 8 === 3 || bar % 8 === 6 || bar % 8 === 2 || bar % 8 === 7 ? 4 : 3; // third of the chord
+
+    if (!breakdown && s % 4 === 0) {
+      tone(music, at, { freq: 190, to: 42, length: 0.3, volume: 0.95, type: "sine", attack: 0.001 });
+      noise(music, at, { length: 0.02, volume: 0.35, type: "highpass", from: 2500 });
+      synths.gain.setValueAtTime(0.25, at);
+      synths.gain.linearRampToValueAtTime(1, at + STEP * 3);
     }
+    if (!breakdown && s % 8 === 4) for (const out of [music, room]) {
+      noise(out, at, { length: 0.2, volume: 0.55, type: "bandpass", from: 1700, to: 1300, q: 0.8 });
+    }
+    if (!breakdown) noise(music, at, { length: s % 4 === 2 ? 0.13 : 0.035, volume: s % 4 === 2 ? 0.2 : 0.09, type: "highpass", from: 7500 });
+
+    if (BASS[s] !== null) {
+      const freq = note(root + 12 + BASS[s]);
+      // In the breakdown the bass starts muffled and opens up bar by bar.
+      const open = breakdown ? 260 + (bar - 20) * 330 + s * 20 : 2100 + 700 * Math.sin((bar + s / 16) * 0.8);
+      tone(bassIn, at, { freq, length: STEP * 1.25, volume: 0.3, cutoff: open, cutoffTo: 220, q: 9, attack: 0.002 });
+      tone(synths, at, { freq: note(root + (root < 28 ? 12 : 0)), length: STEP * 1.1, volume: 0.22, type: "square", cutoff: 160 });
+    }
+    if (bar >= 4 && !breakdown && s % 2 === 0) {
+      const step3 = ARP[s / 2] === 15 ? 12 + minor : ARP[s / 2];
+      for (const out of [synths, echo]) tone(out, at, { freq: note(root + 36 + step3), length: 0.16, volume: 0.11, type: "square", cutoff: 2800, cutoffTo: 500, q: 4 });
+    }
+    if (bar >= 8 && !breakdown) for (const [b, start, n, long] of LEAD) {
+      if (b !== bar % 8 || start !== s) continue;
+      for (const detune of [-14, 0, 13]) tone(synths, at, { freq: note(n), length: STEP * long * 1.15, volume: 0.2, cutoff: 4600, cutoffTo: 1700, q: 3, attack: 0.012, detune });
+      tone(echo, at, { freq: note(n), length: STEP * long * 0.8, volume: 0.13, cutoff: 2600 });
+    }
+    if (breakdown && s === 0) for (const n of [0, 7, 12, 12 + minor]) for (const detune of [-11, 11]) {
+      tone(room, at, { freq: note(root + 24 + n), length: STEP * 17, volume: 0.05, cutoff: 700 + (bar - 20) * 500, attack: 0.15, detune });
+      tone(synths, at, { freq: note(root + 24 + n), length: STEP * 17, volume: 0.05, cutoff: 700 + (bar - 20) * 500, attack: 0.15, detune });
+    }
+    // Snare roll into the drop
+    if (bar === 23 && (s >= 8 || s % 2 === 0)) noise(music, at, { length: 0.1, volume: 0.14 + s * 0.025, type: "bandpass", from: 1200 + s * 90, q: 0.8 });
   }
   function duck(seconds) {
     const { gain } = music;
@@ -137,10 +200,20 @@ const sound = (() => {
       noise(out, t, { length: 1.2, volume: 0.9, type: "bandpass", from: 2300, to: 1300, q: 7 });
       tone(out, t, { freq: 70, to: 150, length: 1.3, volume: 0.3, cutoff: 500 });
     }),
+    engine: (seconds) => effect((out, t) => {
+      for (const detune of [-9, 9]) tone(out, t + 0.25, { freq: 48, to: 210, length: seconds + 0.3, volume: 0.3, cutoff: 700, q: 3, attack: 0.5, detune });
+    })(),
+    crash: effect((out, t) => {
+      duck(1.6);
+      noise(out, t, { length: 1.5, volume: 1, type: "lowpass", from: 3500, to: 90 });
+      tone(out, t, { freq: 110, to: 28, length: 0.9, volume: 0.9, type: "sine", attack: 0.002 });
+      for (const [wait, from] of [[0.03, 5200], [0.12, 7400], [0.27, 6100], [0.45, 8300]]) noise(out, t + wait, { length: 0.35, volume: 0.35, type: "bandpass", from, to: from * 0.7, q: 6 });
+      for (const [wait, freq] of [[0.02, 311], [0.05, 467], [0.3, 233]]) tone(out, t + wait, { freq, to: freq * 0.8, length: 0.3, volume: 0.12, type: "square", cutoff: 1800 });
+    }),
     fanfare: effect((out, t) => {
       duck(2.6);
-      [110, 110, 130.8, 146.8].forEach((freq, i) => tone(out, t + i * 0.17, { freq, length: 0.24, volume: 0.35, cutoff: 1600 }));
-      [110, 220, 329.6, 440, 523.3].forEach((freq) => tone(out, t + 0.7, { freq, length: 2, volume: 0.15, cutoff: 2600 }));
+      [82.4, 82.4, 98, 110].forEach((freq, i) => tone(out, t + i * 0.17, { freq, length: 0.24, volume: 0.35, cutoff: 1600 }));
+      [82.4, 164.8, 246.9, 329.6, 392].forEach((freq) => tone(out, t + 0.7, { freq, length: 2, volume: 0.15, cutoff: 2600 }));
     }),
     duck: effect(() => duck(6))
   };
