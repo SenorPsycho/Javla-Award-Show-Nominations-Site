@@ -19,47 +19,119 @@
   <span id="progress" class="bar-progress"></span>
   <span class="stars" aria-hidden="true">★★★★★★</span>
   <button type="button" id="soundBtn" class="plain" aria-pressed="false">Sound off</button>
-  <button type="button" id="setupBtn" class="plain">Host setup</button>
+  <button type="button" id="setupBtn" class="plain">Awards setup</button>
 </header>
 
 <main>
   <section id="opening" class="scene">
     <h1 class="title"><span class="title-name">Jävla</span><span class="title-show">Award Show 2026</span></h1>
     <button type="button" id="startBtn" class="big">Start the show</button>
+
+    <form id="joinForm" class="panel" hidden>
+      <label class="field">Your name
+        <input id="nameInput" maxlength="16" required autocomplete="nickname">
+      </label>
+      <label class="field" id="codeField">Lobby code
+        <input id="codeInput" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      </label>
+      <div class="row">
+        <button type="submit" id="joinBtn" class="big">Join lobby</button>
+        <button type="button" id="hostBtn" class="big alt">Host a new lobby</button>
+      </div>
+      <button type="button" id="botsBtn" class="link">Try it alone with bots</button>
+    </form>
+
+    <div id="room" class="panel" hidden>
+      <div class="room-top">
+        <p>Lobby <b id="roomCode"></b></p>
+        <button type="button" id="inviteBtn" class="plain">Copy invite link</button>
+      </div>
+      <ul id="roomPlayers" class="people"></ul>
+      <button type="button" id="goBtn" class="big">Everyone's in, drive</button>
+      <p id="roomWait"></p>
+    </div>
   </section>
 
-  <section id="casino" class="scene" hidden>
-    <h2 id="casinoTitle" class="sr" tabindex="-1">Casino</h2>
+  <section id="welcome" class="scene" hidden>
+    <h2 class="sr" tabindex="-1">Welcome to the Jävla Casino</h2>
+    <div class="beat neon"><span>Welcome to the</span><b>Jävla Casino</b></div>
+    <div class="beat"><p class="beat-title">Tonight's players</p><ul id="rollCall" class="roll"></ul></div>
+    <div class="beat"><ol class="rules">
+      <li><b>Spin</b> One wheel. One spin each.</li>
+      <li><b>Gamble</b> Seven rounds of roulette. You can go into debt.</li>
+      <li><b>Vote</b> Spend your points on who deserves each award.</li>
+    </ol></div>
+    <button type="button" id="skipBtn" class="plain">Skip intro</button>
+  </section>
+
+  <section id="wheel" class="scene" hidden>
+    <h2 id="wheelTitle" class="cat-name" tabindex="-1" aria-live="polite"></h2>
+    <canvas id="wheelCanvas" class="disc" role="img" aria-label="Prize wheel"></canvas>
+    <button type="button" id="spinBtn" class="big">Spin the wheel</button>
+    <p id="wheelNote" class="note"></p>
+  </section>
+
+  <section id="roulette" class="scene" hidden>
+    <div class="round-top">
+      <h2 id="roundTitle" class="round" tabindex="-1"></h2>
+      <ol id="history" class="history" aria-label="Earlier numbers"></ol>
+    </div>
+    <div class="table">
+      <canvas id="rouletteCanvas" class="disc" role="img" aria-label="Roulette wheel"></canvas>
+      <div class="bets">
+        <p id="roundNote" class="note" aria-live="polite"></p>
+        <div id="cloth" class="cloth"></div>
+        <div class="chips" role="group" aria-label="Chip size" id="chips"></div>
+        <div class="row">
+          <button type="button" id="lockBtn" class="big"></button>
+          <button type="button" id="clearBtn" class="big alt">Clear bets</button>
+          <button type="button" id="closeBetsBtn" class="plain">Spin without waiting</button>
+        </div>
+      </div>
+    </div>
   </section>
 
   <section id="board" class="scene" hidden>
-    <h2 id="boardTitle" class="sr" tabindex="-1">Category board</h2>
+    <h2 id="boardTitle" class="round" tabindex="-1"></h2>
     <ol id="tiles" class="tiles"></ol>
+    <button type="button" id="randomBtn" class="big">Pick a random award</button>
+  </section>
+
+  <section id="vote" class="scene" hidden>
+    <h2 id="voteName" class="cat-name" tabindex="-1"></h2>
+    <p id="voteDesc" class="cat-desc"></p>
+    <p id="voteNote" class="note" aria-live="polite"></p>
+    <ul id="ballot" class="ballot"></ul>
     <div class="row">
-      <button type="button" id="spinBtn" class="big">Pick a random job</button>
-      <button type="button" id="finaleBtn" class="big alt" hidden>Show all winners</button>
+      <button type="button" id="castBtn" class="big"></button>
+      <button type="button" id="closeVoteBtn" class="plain">Count without waiting</button>
+      <button type="button" id="decideBtn" class="big">Reveal the winner</button>
     </div>
   </section>
 
   <section id="stage" class="scene" hidden>
     <h2 id="catName" class="cat-name" tabindex="-1"></h2>
-    <p id="catDesc" class="cat-desc"></p>
     <div id="plate" class="plate"><canvas id="matrix" class="matrix" aria-hidden="true"></canvas></div>
-    <p id="passed" class="passed" hidden>Mission passed</p>
-    <p id="announce" class="sr" aria-live="assertive"></p>
-    <p id="missing" class="missing" hidden>No winner is set for this category yet.</p>
-    <div class="row">
-      <button type="button" id="revealBtn" class="big">Reveal the winner</button>
-      <button type="button" id="backBtn" class="big alt">Back to the board</button>
-    </div>
+    <p id="passed" class="passed" hidden></p>
+    <ul id="verdict" class="verdict" aria-live="polite"></ul>
+    <button type="button" id="backBtn" class="big alt">Back to the board</button>
   </section>
 
   <section id="finale" class="scene" hidden>
     <h2 id="finaleTitle" class="cat-name" tabindex="-1">Your 2026 winners</h2>
     <ol id="winners" class="winners"></ol>
-    <div class="row"><button type="button" id="finaleBack" class="big alt">Back to the board</button></div>
+    <button type="button" id="againBtn" class="big alt">Play again</button>
   </section>
 </main>
+
+<aside id="scores" class="scores" aria-label="Points" hidden>
+  <ol id="tally"></ol>
+  <div id="powerCard" class="power" hidden>
+    <p><b id="powerName"></b> <span id="powerText"></span></p>
+    <button type="button" id="powerBtn" class="small">Use it</button>
+  </div>
+  <button type="button" id="takeHostBtn" class="small" hidden>Take over as host</button>
+</aside>
 
 <canvas id="cash" class="fx" aria-hidden="true"></canvas>
 <canvas id="crash" class="fx" aria-hidden="true" hidden></canvas>
@@ -67,12 +139,11 @@
 
 <dialog id="setup" aria-labelledby="setupTitle">
   <form id="setupForm" method="dialog">
-    <h2 id="setupTitle">Host setup</h2>
-    <p>Winners are visible here, so fill this in before you share your screen. Everything is saved in this browser only.</p>
+    <h2 id="setupTitle">Awards setup</h2>
+    <p>The awards for the lobby you host. They're saved in this browser.</p>
     <div id="rows"></div>
-    <button type="button" id="addBtn" class="small">Add a category</button>
+    <button type="button" id="addBtn" class="small">Add an award</button>
     <div class="setup-actions">
-      <button type="button" id="resetBtn" class="small">Hide all winners again</button>
       <span class="grow"></span>
       <button type="button" id="cancelBtn" class="small">Cancel</button>
       <button type="submit" class="small main">Save</button>
@@ -80,10 +151,25 @@
   </form>
 </dialog>
 
+<dialog id="debtDialog" class="narrow" aria-labelledby="debtTitle">
+  <form method="dialog">
+    <h2 id="debtTitle">Clear whose debt?</h2>
+    <ul id="debtors" class="people"></ul>
+    <div class="setup-actions"><span class="grow"></span><button class="small">Cancel</button></div>
+  </form>
+</dialog>
+
+<p id="toast" class="toast" role="status" hidden></p>
+
+<script src="config.js"></script>
 <script src="categories.js"></script>
 <script src="road.js"></script>
 <script src="sound.js"></script>
 <script src="show.js"></script>
 <script src="casino.js"></script>
+<script src="game.js"></script>
+<script src="net.js"></script>
+<script src="wheels.js"></script>
+<script src="party.js"></script>
 </body>
 </html>

@@ -1,0 +1,118 @@
+// Ways to reach a game: a live lobby over the internet, or a practice game with bots
+// that runs right here. Both offer send() and leave(), and report through the same events.
+const net = (() => {
+  const server = LOBBY_SERVER || (/\.github\.io$|^$/.test(location.hostname) ? null : location.origin);
+
+  async function open(categories) {
+    if (!server) throw new Error("Live lobbies aren't switched on yet. You can still try it with bots.");
+    let reply;
+    try { reply = await fetch(`${server}/api/lobby`, { method: "POST", body: JSON.stringify({ categories }) }); }
+    catch { throw new Error("Couldn't reach the lobby server. Check your connection and try again."); }
+    const body = await reply.json().catch(() => ({}));
+    if (!reply.ok) throw new Error(body.error || "Couldn't open a lobby. Try again.");
+    return body;
+  }
+
+  // events: state, token, refused, gone, down
+  function live(code, name, token, events) {
+    let socket, retry, heartbeat, heard, over = false, tries = 0;
+    function connect() {
+      socket = new WebSocket(`${server.replace(/^http/, "ws")}/api/lobby/${code}`);
+      const mine = socket;
+      socket.onopen = () => {
+        heard = Date.now();
+        socket.send(JSON.stringify({ do: "join", name, token }));
+        heartbeat = setInterval(() => {
+          if (Date.now() - heard > 45000) mine.close();
+          else if (mine.readyState === WebSocket.OPEN) mine.send("ping");
+        }, 20000);
+      };
+      socket.onmessage = ({ data }) => {
+        heard = Date.now();
+        if (data === "pong") return;
+        const message = JSON.parse(data);
+        if (message.token) { token = message.token; events.token(token); }
+        if (message.refused) events.refused(message.refused);
+        if (message.gone) { over = true; events.gone(message.gone); }
+        if (message.state) { tries = 0; events.state(message.state); }
+      };
+      socket.onclose = () => {
+        clearInterval(heartbeat);
+        if (over || mine !== socket) return;
+        events.down();
+        retry = setTimeout(connect, Math.min(8000, 500 * 2 ** tries++));
+      };
+    }
+    if (!server) queueMicrotask(() => events.gone("Live lobbies aren't switched on yet. You can still try it with bots."));
+    else connect();
+    return {
+      send(message) {
+        if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+        else events.refused("Reconnecting. Try again in a moment.");
+      },
+      leave() { over = true; clearTimeout(retry); socket?.close(); }
+    };
+  }
+
+  function practice(name, categories, events, bots = 4) {
+    const Game = JavlaGame;
+    const game = Game.create("BOTS", "me", categories);
+    const me = Game.join(game, name, "me");
+    for (const bot of ["Lucky Bot", "Broke Bot", "Loud Bot", "Shady Bot", "Tilted Bot", "Sleepy Bot", "Petty Bot", "Rich Bot", "Smug Bot", "Wild Bot", "Salty Bot", "Dizzy Bot", "Cocky Bot", "Zen Bot"].slice(0, bots)) Game.join(game, bot, null, bot);
+    const any = (list) => list[Math.floor(Math.random() * list.length)];
+    let clock, thinking;
+
+    function changed() {
+      events.state(JSON.parse(JSON.stringify(Game.view(game, me.id, Date.now()))));
+      clearTimeout(clock);
+      if (game.timer) clock = setTimeout(() => { Game.tick(game, Date.now()); changed(); }, Math.max(0, game.timer.at - Date.now()) + 5);
+      clearTimeout(thinking);
+      thinking = setTimeout(think, 500 + Math.random() * 700);
+    }
+    function think() {
+      const others = game.players.filter((p) => p !== me);
+      const act = (p, message) => { Game.act(game, p.id, message, Date.now()); return true; };
+      const moved = {
+        wheel() {
+          const p = game.players.find((x) => x.id === game.wheel.order[game.wheel.turn]);
+          return !game.wheel.spin && p !== me && act(p, { do: "spin" });
+        },
+        roulette() {
+          if (game.roulette.spin) return false;
+          const p = others.find((x) => !game.roulette.locked[x.id]);
+          if (!p) return false;
+          for (let i = 0; i < 1 + Math.random() * 3; i++) {
+            const amount = any(Game.RULES.chips);
+            if (Game.sum(game.roulette.bets[p.id]) + amount <= p.points + Game.RULES.maxDebt) act(p, { do: "bet", spot: any(Object.keys(Game.SPOTS).slice(-9).concat("7", "17")), amount });
+          }
+          return act(p, { do: "lock" });
+        },
+        vote() {
+          const p = others.find((x) => !game.award.votes[x.id]);
+          if (!p) return false;
+          if (p.power === "clear" && Game.debtOf(p)) act(p, { do: "clearDebt", id: p.id });
+          const amount = Math.floor((Game.spendable(p) * Math.random()) / 10) * 5;
+          return act(p, { do: "vote", votes: amount ? { [any(game.players).id]: amount } : {} });
+        },
+        count() {
+          const thief = others.find((x) => x.power === "steal");
+          const target = thief && game.players.find((x) => x !== thief && game.award.totals[x.id] > 0);
+          return target && Math.random() < 0.3 && act(thief, { do: "steal", id: target.id });
+        }
+      }[game.phase]?.();
+      if (moved) changed();
+    }
+    queueMicrotask(changed);
+    return {
+      send(message) {
+        try { Game.act(game, me.id, message, Date.now()); } catch (error) {
+          if (!(error instanceof Game.Refused)) throw error;
+          return events.refused(error.message);
+        }
+        changed();
+      },
+      leave() { clearTimeout(clock); clearTimeout(thinking); }
+    };
+  }
+  return { open, live, practice };
+})();
