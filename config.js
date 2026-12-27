@@ -1,3 +1,3 @@
-// The address of the lobby server, such as "https://javla-award-show.example.workers.dev".
-// Leave it empty when the site is served by the lobby server itself.
-const LOBBY_SERVER = "";
+// The address of the lobby server, used by the copy of the site on GitHub Pages.
+// The copy that the lobby server hosts itself always uses its own address.
+const LOBBY_SERVER = "https://javla-award-show.borat-shah.workers.dev";
