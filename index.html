@@ -1,492 +1,82 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <title>Jävla Award Show 2025 – Nominations</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-
-  <!-- Fonts -->
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-
-  <style>
-    * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      min-height: 100vh;
-      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-      color: #f5f1e6;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      position: relative;
-      overflow: hidden;
-      background: #000;
-    }
-
-/* Dropdown list (menu) */
-select option {
-  background-color: #1a1400;
-  color: #ffe79a;
-}
-
-/* Highlighted / selected option */
-select option:checked,
-select option:hover {
-  background-color: #d4af37;
-  color: #2b2300;
-}
-
-    
-    /* === CURTAIN OVERLAY === */
-    .curtain {
-      position: fixed;
-      inset: 0;
-      z-index: 999;
-      display: flex;
-      pointer-events: none;
-      overflow: hidden;
-    }
-
-.curtain-panel {
-  flex: 1;
-  background:
-    linear-gradient(
-      120deg,
-      #3a2a00 0%,
-      #d4af37 25%,
-      #fff1a8 45%,
-      #d4af37 65%,
-      #3a2a00 100%
-    );
-  box-shadow:
-    inset 0 0 120px rgba(255,215,0,0.35),
-    0 0 60px rgba(0,0,0,0.9);
-  transform: translateX(0);
-  pointer-events: none;
-}
-
-    .curtain-panel.left {
-      animation: curtain-open-left 3.5s ease-in-out forwards;
-    }
-
-    .curtain-panel.right {
-      animation: curtain-open-right 3.5s ease-in-out forwards;
-    }
-
-    @keyframes curtain-open-left {
-      0% { transform: translateX(0); }
-      100% { transform: translateX(-100%); }
-    }
-
-    @keyframes curtain-open-right {
-      0% { transform: translateX(0); }
-      100% { transform: translateX(100%); }
-    }
-
-    .background {
-      position: fixed;
-      inset: 0;
-      background: url("website4.jpg") center / cover no-repeat;
-      z-index: -3;
-    }
-
-    .overlay {
-      position: fixed;
-      inset: 0;
-      background: radial-gradient(
-        circle at center,
-        rgba(0,0,0,0.15),
-        rgba(0,0,0,0.75)
-      );
-      z-index: -2;
-      pointer-events: none;
-    }
-
-    .stars {
-      position: fixed;
-      inset: 0;
-      z-index: -1;
-      pointer-events: none;
-      overflow: hidden;
-    }
-
-    .star {
-      position: absolute;
-      width: 2px;
-      height: 2px;
-      border-radius: 50%;
-      background: rgba(255, 245, 200, 0.95);
-      box-shadow:
-        0 0 4px rgba(255, 230, 160, 0.9),
-        0 0 8px rgba(255, 200, 80, 0.6);
-      opacity: 0.8;
-      animation:
-        floatUp linear infinite,
-        twinkle ease-in-out infinite;
-    }
-
-    @keyframes floatUp {
-      from { transform: translateY(40px); }
-      to   { transform: translateY(-120vh); }
-    }
-
-    @keyframes twinkle {
-      0%, 100% { opacity: 0.2; }
-      50% { opacity: 1; }
-    }
-
- .card {
-  background: linear-gradient(
-    180deg,
-    rgba(42,36,6,0.97),
-    rgba(23,19,3,0.97)
-  );
-  padding: 2.6rem;
-  border-radius: 18px;
-  max-width: 480px;
-  width: 92%;
-  z-index: 1;
-
-  /* ✨ Glow upgrade */
-  box-shadow:
-    0 0 25px rgba(255,215,0,0.25),
-    0 0 60px rgba(255,215,0,0.18),
-    0 30px 90px rgba(0,0,0,0.85),
-    inset 0 0 40px rgba(255,215,0,0.06);
-}
-
-    h1 {
-      margin: 0;
-      text-align: center;
-      font-size: 1.75rem;
-      letter-spacing: 1px;
-      color: #ffe79a;
-      font-family: 'Cinzel', serif;
-    }
-
-    .subtitle {
-      text-align: center;
-      font-size: 0.95rem;
-      opacity: 0.85;
-      margin: 0.6rem 0 1.6rem;
-      font-style: italic;
-      font-family: 'Inter', system-ui, sans-serif;
-    }
-
-    .step-indicator {
-      text-align: center;
-      font-size: 0.75rem;
-      opacity: 0.8;
-      margin-bottom: 0.5rem;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-    }
-
-    .category-display {
-      text-align: center;
-      font-size: 1.2rem;
-      font-weight: 600;
-      color: #ffe79a;
-      margin-bottom: 0.4rem;
-      font-family: 'Cinzel', serif;
-    }
-
-    .category-description {
-      text-align: center;
-      font-size: 0.85rem;
-      opacity: 0.9;
-      margin-bottom: 1.4rem;
-      font-family: 'Inter', system-ui, sans-serif;
-    }
-
-    label {
-      display: block;
-      margin-top: 1.2rem;
-      font-size: 0.75rem;
-      letter-spacing: 0.12em;
-      opacity: 0.75;
-      text-transform: uppercase;
-    }
-
-    input, select {
-      width: 100%;
-      margin-top: 0.5rem;
-      padding: 0.75rem;
-      border-radius: 12px;
-      border: none;
-      background: rgba(0,0,0,0.45);
-      color: #fff;
-      font-size: 0.9rem;
-      box-shadow: inset 0 0 0 1px rgba(255,215,0,0.18);
-      font-family: 'Inter', system-ui, sans-serif;
-    }
-
-    select {
-      appearance: none;
-      -moz-appearance: none;
-      -webkit-appearance: none;
-    }
-
-    .button-row {
-      display: flex;
-      gap: 0.6rem;
-      margin-top: 2.2rem;
-    }
-
-    .button-row button {
-      flex: 1;
-      padding: 1rem;
-      border-radius: 14px;
-      border: none;
-      background: linear-gradient(135deg, #f5d97a, #d4af37);
-      color: #2b2300;
-      font-weight: 800;
-      font-size: 0.9rem;
-      letter-spacing: 0.08em;
-      cursor: pointer;
-      text-transform: uppercase;
-      font-family: 'Inter', system-ui, sans-serif;
-      box-shadow: 0 10px 30px rgba(212,175,55,0.35);
-    }
-
-    .button-secondary {
-      background: rgba(0,0,0,0.65);
-      color: #ffe9a8;
-      box-shadow: inset 0 0 0 1px rgba(255,215,0,0.35);
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jävla Award Show 2026</title>
+<meta name="description" content="The Jävla Award Show 2026, live from the server.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%2327104f'/><path d='m16 4 3.6 8 8.4.9-6.3 5.8 1.8 8.5L16 22.9l-7.5 4.3 1.8-8.5L4 12.9l8.4-.9z' fill='%23ff7fb0'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@500;700&display=swap">
+<link rel="stylesheet" href="style.css">
 </head>
-
 <body>
+<div class="set" aria-hidden="true"></div>
 
-  <!-- Curtain overlay on top -->
-  <div class="curtain">
-    <div class="curtain-panel left"></div>
-    <div class="curtain-panel right"></div>
-  </div>
+<header class="bar">
+  <span class="bar-title">Jävla Award Show 2026</span>
+  <span id="progress" class="bar-progress"></span>
+  <span id="stars" class="stars" aria-hidden="true"></span>
+  <button type="button" id="soundBtn" class="plain" aria-pressed="true">Sound on</button>
+  <button type="button" id="setupBtn" class="plain">Host setup</button>
+</header>
 
-  <div class="background"></div>
-  <div class="overlay"></div>
-  <div class="stars" id="stars"></div>
+<main>
+  <section id="opening" class="scene">
+    <h1 class="title"><span class="title-name">Jävla</span><span class="title-show">Award Show 2026</span></h1>
+    <button type="button" id="startBtn" class="big">Start the show</button>
+    <img class="car" src="car.svg" alt="">
+  </section>
 
-  <form
-    id="awardsForm"
-    class="card"
-  >
-    <h1>Jävla Award Show 2025 <br>Nomination Voting</h1>
-
-    <div class="subtitle">
-      An extremely prestigious ceremony<br>
-      with absolutely no consequences.
+  <section id="board" class="scene" hidden>
+    <h2 id="boardTitle" class="sr" tabindex="-1">Category board</h2>
+    <ol id="tiles" class="tiles"></ol>
+    <div class="row">
+      <button type="button" id="spinBtn" class="big">Pick a random job</button>
+      <button type="button" id="finaleBtn" class="big alt" hidden>Show all winners</button>
     </div>
+  </section>
 
-    <div class="step-indicator" id="stepIndicator">
-      Category 1 of 14
+  <section id="stage" class="scene" hidden>
+    <h2 id="catName" class="cat-name" tabindex="-1"></h2>
+    <p id="catDesc" class="cat-desc"></p>
+    <div id="plate" class="plate"><canvas id="matrix" class="matrix" aria-hidden="true"></canvas></div>
+    <p id="passed" class="passed" hidden>Mission passed</p>
+    <p id="announce" class="sr" aria-live="assertive"></p>
+    <p id="missing" class="missing" hidden>No winner is set for this category yet.</p>
+    <div class="row">
+      <button type="button" id="revealBtn" class="big">Reveal the winner</button>
+      <button type="button" id="backBtn" class="big alt">Back to the board</button>
     </div>
+  </section>
 
-    <div class="category-display" id="categoryDisplay">
-      Best Aim
-    </div>
+  <section id="finale" class="scene" hidden>
+    <h2 id="finaleTitle" class="cat-name" tabindex="-1">Your 2026 winners</h2>
+    <ol id="winners" class="winners"></ol>
+    <div class="row"><button type="button" id="finaleBack" class="big alt">Back to the board</button></div>
+  </section>
+</main>
 
-    <div class="category-description" id="categoryDescription">
-      Sharpest shooter in the server.
-    </div>
+<canvas id="cash" class="fx" aria-hidden="true"></canvas>
+<canvas id="drift" class="fx" aria-hidden="true"></canvas>
 
-    <!-- Visible fields for current category -->
-    <label for="nomineeSelect">Nominee</label>
-    <select id="nomineeSelect" required>
-      <option value="" disabled selected>Select a member</option>
-      <option value="29B5BC (Genox)">29B5BC (Genox)</option>
-      <option value="Aguero">Aguero</option>
-      <option value="Anime Music Nepal">Anime Music Nepal</option>
-      <option value="bibek">bibek</option>
-      <option value="bob55">bob55</option>
-      <option value="bricxe">bricxe</option>
-      <option value="Coal">Coal</option>
-      <option value="Cyaegha">Cyaegha</option>
-      <option value="e11">e11</option>
-      <option value="G0SEN">G0SEN</option>
-      <option value="godhdim">godhdim</option>
-      <option value="ISTILLBl33D">ISTILLBl33D</option>
-      <option value="Kappa">Kappa</option>
-      <option value="Komal Bhabhi">Komal Bhabhi</option>
-      <option value="Kryyyyy">Kryyyyy</option>
-      <option value="Lexi">Lexi</option>
-      <option value="LuckZ">LuckZ</option>
-      <option value="Lunariss.">Lunariss.</option>
-      <option value="Meooo">Meooo</option>
-      <option value="Nam">Nam</option>
-      <option value="Obscuron">Obscuron</option>
-      <option value="PathlessGiant">PathlessGiant</option>
-      <option value="Prasu.">Prasu.</option>
-      <option value="Ritz….">Ritz….</option>
-      <option value="Rizzler">Rizzler</option>
-      <option value="RJ">RJ</option>
-      <option value="Roxie">Roxie</option>
-      <option value="sahasra">sahasra</option>
-      <option value="Satkar">Satkar</option>
-      <option value="SenorPsycho">SenorPsycho</option>
-      <option value="Sidhoni">Sidhoni</option>
-      <option value="sonim">sonim</option>
-      <option value="SquishyPotato">SquishyPotato</option>
-      <option value="suyogya11">suyogya11</option>
-      <option value="Tanner">Tanner</option>
-      <option value="tmromayalu">tmromayalu</option>
-      <option value="Zenxcz">Zenxcz</option>
-    </select>
-
-    <!-- Hidden redirect -->
-    <input type="hidden" name="_redirect" value="success.html">
-
-    <!-- Buttons -->
-    <div class="button-row">
-      <button type="button" id="prevBtn" class="button-secondary" style="display:none;">
-        Previous
-      </button>
-      <button type="button" id="nextBtn">
-        Next Category
-      </button>
-      <button type="submit" id="submitBtn" style="display:none;">
-        Submit All Nominations
-      </button>
+<dialog id="setup" aria-labelledby="setupTitle">
+  <form id="setupForm" method="dialog">
+    <h2 id="setupTitle">Host setup</h2>
+    <p>Winners are visible here, so fill this in before you share your screen. Everything is saved in this browser only.</p>
+    <div id="rows"></div>
+    <button type="button" id="addBtn" class="small">Add a category</button>
+    <div class="setup-actions">
+      <button type="button" id="resetBtn" class="small">Hide all winners again</button>
+      <span class="grow"></span>
+      <button type="button" id="cancelBtn" class="small">Cancel</button>
+      <button type="submit" class="small main">Save</button>
     </div>
   </form>
+</dialog>
 
-<script>
-  // === STAR GENERATOR ===
-  const container = document.getElementById('stars');
-  const COUNT = 40;
-
-  for (let i = 0; i < COUNT; i++) {
-    const star = document.createElement('span');
-    star.className = 'star';
-
-    const size = Math.random() * 2 + 1;
-    star.style.width = size + 'px';
-    star.style.height = size + 'px';
-    star.style.left = Math.random() * 100 + '%';
-    star.style.top = Math.random() * 120 + 'vh';
-
-    const floatTime = 20 + Math.random() * 20;
-    const twinkleTime = 2 + Math.random() * 3;
-
-    star.style.animationDuration = `${floatTime}s, ${twinkleTime}s`;
-    star.style.animationDelay = `${Math.random() * 20}s, ${Math.random() * 3}s`;
-
-    container.appendChild(star);
-  }
-
-  // === MULTI-STEP LOGIC ===
-  const categories = [
-    { name: "Best Aim", description: "Sharpest shooter in the server." },
-    { name: "Most Improved Player", description: "Noticeable growth in skill." },
-    { name: "Grinder Award", description: "Spends the most time leveling up or farming." },
-    { name: "Most Annoying (in a fun way)", description: "Lovable troll." },
-    { name: "Most Chill Player", description: "Master Oogway type shit." },
-    { name: "Most Bullied (lovingly)", description: "The one everyone teases." },
-    { name: "Most Active Member", description: "Never leaves the server." },
-    { name: "Jam Hero", description: "Who gives good musical live." },
-    { name: "Fashion Icon", description: "Coolest profile pic/avatar." },
-    { name: "Meme Lord", description: "Best at dropping memes." },
-    { name: "Chaos Agent", description: "Always stirring things up." },
-    { name: "Sleepless Award", description: "Always pulling all-nighters." },
-    { name: "Bhanja Award", description: "Visits like a mama ghar (once or twice a year)." },
-    { name: "Best Driver", description: "Good at driving in game." }
-  ];
-
-  const nominations = categories.map(() => ({ nominee: "" }));
-  let currentIndex = 0;
-
-  const form = document.getElementById("awardsForm");
-  const stepIndicator = document.getElementById("stepIndicator");
-  const categoryDisplay = document.getElementById("categoryDisplay");
-  const categoryDescription = document.getElementById("categoryDescription");
-  const nomineeSelect = document.getElementById("nomineeSelect");
-
-  const prevBtn = document.getElementById("prevBtn");
-  const nextBtn = document.getElementById("nextBtn");
-  const submitBtn = document.getElementById("submitBtn");
-
-  function renderStep() {
-    const total = categories.length;
-    const cat = categories[currentIndex];
-
-    stepIndicator.textContent = `Category ${currentIndex + 1} of ${total}`;
-    categoryDisplay.textContent = cat.name;
-    categoryDescription.textContent = cat.description;
-
-    // Restore nominee selection for this category
-    const savedNominee = nominations[currentIndex].nominee || "";
-    nomineeSelect.value = savedNominee;
-  }
-
-  function saveCurrentStep() {
-    nominations[currentIndex].nominee = nomineeSelect.value;
-  }
-
-  function updateButtons() {
-    const total = categories.length;
-
-    prevBtn.style.display = currentIndex === 0 ? "none" : "inline-block";
-
-    if (currentIndex === total - 1) {
-      nextBtn.style.display = "none";
-      submitBtn.style.display = "inline-block";
-    } else {
-      nextBtn.style.display = "inline-block";
-      submitBtn.style.display = "none";
-    }
-  }
-
-  nextBtn.addEventListener("click", () => {
-    if (!nomineeSelect.value) {
-      alert("Please select a nominee for this category before continuing.");
-      return;
-    }
-
-    saveCurrentStep();
-
-    if (currentIndex < categories.length - 1) {
-      currentIndex++;
-      renderStep();
-      updateButtons();
-    }
-  });
-
-  prevBtn.addEventListener("click", () => {
-    saveCurrentStep();
-    if (currentIndex > 0) {
-      currentIndex--;
-      renderStep();
-      updateButtons();
-    }
-  });
-
-  // ✅ FINAL SUBMIT: DO NOT SUBMIT. SHOW "VOTING OVER" CARD INSTEAD.
-  form.addEventListener("submit", (e) => {
-    e.preventDefault(); // ⛔ stop actual submission
-
-    saveCurrentStep();
-
-    // Replace the form with the "voting over" card
-    form.outerHTML = `
-      <div class="card" style="text-align:center;">
-        <h1>Jävla Award Show 2025</h1>
-        <div class="subtitle" style="margin-top:1rem; font-size:1.1rem;">
-          <strong style="font-size:1.35rem; display:block; margin-bottom:0.6rem;">
-            THE VOTING IS ALREADY OVER DUMBASS
-          </strong>
-          Come back next year.
-        </div>
-      </div>
-    `;
-  });
-
-  // Initial render
-  renderStep();
-  updateButtons();
-</script>
-
+<script src="categories.js"></script>
+<script src="show.js"></script>
 </body>
 </html>
