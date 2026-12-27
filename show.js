@@ -19,53 +19,6 @@ let show = load();
 let current = 0;
 let busy = false;
 
-// ---------- Sound ----------
-let audio = null;
-let soundOn = true;
-function tone(freq, at, length, volume = 0.12, type = "square") {
-  if (!soundOn) return;
-  audio ??= new AudioContext();
-  audio.resume();
-  const t = audio.currentTime + at;
-  const osc = audio.createOscillator();
-  const gain = audio.createGain();
-  osc.type = type;
-  osc.frequency.value = freq;
-  gain.gain.setValueAtTime(volume, t);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
-  osc.connect(gain).connect(audio.destination);
-  osc.start(t);
-  osc.stop(t + length);
-}
-function noise(length, volume, filter, from, to) {
-  if (!soundOn) return;
-  audio ??= new AudioContext();
-  audio.resume();
-  const t = audio.currentTime;
-  const buffer = audio.createBuffer(1, audio.sampleRate * length, audio.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-  const source = audio.createBufferSource();
-  const band = audio.createBiquadFilter();
-  const gain = audio.createGain();
-  source.buffer = buffer;
-  band.type = filter;
-  band.Q.value = filter === "bandpass" ? 9 : 1;
-  band.frequency.setValueAtTime(from, t);
-  band.frequency.exponentialRampToValueAtTime(to, t + length);
-  gain.gain.setValueAtTime(volume, t);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
-  source.connect(band).connect(gain).connect(audio.destination);
-  source.start(t);
-}
-const blip = () => tone(880, 0, 0.07, 0.05);
-const shot = () => { noise(0.22, 0.5, "lowpass", 5000, 180); tone(95, 0, 0.12, 0.25, "sine"); };
-const screech = () => { noise(1.3, 0.55, "bandpass", 1500, 850); noise(1.2, 0.3, "bandpass", 2300, 1300); };
-function fanfare() {
-  [110, 110, 131, 147].forEach((f, i) => tone(f, i * 0.17, 0.2, 0.16, "sawtooth"));
-  [220, 330, 440, 554].forEach((f) => tone(f, 0.7, 1.8, 0.06, "sawtooth"));
-}
-
 // ---------- Scenes ----------
 const focusOn = { board: "boardTitle", stage: "catName", finale: "finaleTitle" };
 function go(scene) {
@@ -123,7 +76,7 @@ function shoot(tile, x, y) {
   hole.style.left = `${x}px`;
   hole.style.top = `${y}px`;
   tile.append(hole);
-  shot();
+  sound.shot();
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function spin() {
@@ -138,7 +91,7 @@ async function spin() {
       const others = left.filter((x) => x !== last);
       last = others[Math.floor(Math.random() * others.length)];
       buttons[last].classList.add("lit");
-      blip();
+      sound.blip();
       await wait(70 + i * i * 1.1);
       buttons[last].classList.remove("lit");
     }
@@ -184,9 +137,10 @@ async function reveal() {
     sign.holes.sort((a, b) => a.spray - b.spray);
     const burst = Math.ceil(sign.holes.length / 34);
     $("plate").classList.add("firing");
+    sound.duck();
     for (let i = 0; i < sign.holes.length; i += burst) {
       punch(sign, sign.holes.slice(i, i + burst));
-      shot();
+      sound.shot();
       await wait(85);
     }
     $("plate").classList.remove("firing");
@@ -194,7 +148,7 @@ async function reveal() {
   } else punch(sign, sign.holes);
   c.revealed = true;
   save();
-  fanfare();
+  sound.fanfare();
   cash();
   $("passed").hidden = false;
   $("announce").textContent = `The winner is ${c.winner}`;
@@ -309,7 +263,7 @@ puff.width = puff.height = 128;
 function driftTo(change) {
   if (calm.matches) { setBusy(false); change(); return; }
   setBusy(true);
-  screech();
+  sound.screech();
   const canvas = $("drift");
   const g = canvas.getContext("2d");
   const w = (canvas.width = innerWidth);
@@ -425,7 +379,7 @@ function finale() {
     return li;
   }));
   go("finale");
-  fanfare();
+  sound.fanfare();
   cash();
 }
 
@@ -488,11 +442,6 @@ $("backBtn").onclick = () => go("board");
 $("finaleBtn").onclick = finale;
 $("finaleBack").onclick = () => go("board");
 $("setupBtn").onclick = () => openSetup();
-$("soundBtn").onclick = () => {
-  soundOn = !soundOn;
-  $("soundBtn").textContent = soundOn ? "Sound on" : "Sound off";
-  $("soundBtn").setAttribute("aria-pressed", soundOn);
-};
 addEventListener("resize", () => {
   $("tiles").style.setProperty("--cols", columns());
   if (!$("stage").hidden && !busy) paint(show[current]);
