@@ -200,6 +200,11 @@ const sound = (() => {
       noise(out, t, { length: 1.2, volume: 0.9, type: "bandpass", from: 2300, to: 1300, q: 7 });
       tone(out, t, { freq: 70, to: 150, length: 1.3, volume: 0.3, cutoff: 500 });
     }),
+    tick: effect((out, t) => tone(out, t, { freq: 1500, to: 900, length: 0.035, volume: 0.16, type: "square" })),
+    chip: effect((out, t) => { for (const w of [0, 0.045]) tone(out, t + w, { freq: 2600, to: 1900, length: 0.05, volume: 0.14, type: "triangle" }); }),
+    win: effect((out, t) => [659, 831, 988, 1319].forEach((freq, i) => tone(out, t + i * 0.08, { freq, length: 0.35, volume: 0.16, type: "square", cutoff: 3000 }))),
+    lose: effect((out, t) => [311, 262, 208].forEach((freq, i) => tone(out, t + i * 0.16, { freq, to: freq * 0.94, length: 0.32, volume: 0.2, cutoff: 1100 }))),
+    power: effect((out, t) => { for (let i = 0; i < 9; i++) tone(out, t + i * 0.045, { freq: 330 * 1.19 ** i, length: 0.2, volume: 0.1, type: "square", cutoff: 3500 }); }),
     engine: (seconds) => effect((out, t) => {
       for (const detune of [-9, 9]) tone(out, t + 0.25, { freq: 48, to: 210, length: seconds + 0.3, volume: 0.3, cutoff: 700, q: 3, attack: 0.5, detune });
     })(),

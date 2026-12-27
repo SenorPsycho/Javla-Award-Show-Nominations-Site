@@ -1,39 +1,7 @@
+// Shared pieces of the show: scenes, the steel sign, the drift, falling cash and the awards list.
 const $ = (id) => document.getElementById(id);
-const KEY = "javla-show-2026";
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-
-// ---------- Saved show ----------
-let saveWorks = true;
-function load() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY));
-    if (Array.isArray(saved) && saved.length) return saved;
-  } catch { /* unreadable or blocked storage: start fresh */ }
-  return DEFAULT_CATEGORIES.map((c) => ({ ...c, winner: "", revealed: false }));
-}
-function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(show)); saveWorks = true; }
-  catch { saveWorks = false; }
-}
-let show = load();
-let current = 0;
-let busy = false;
-
-// ---------- Scenes ----------
-const focusOn = { casino: "casinoTitle", board: "boardTitle", stage: "catName", finale: "finaleTitle" };
-function go(scene) {
-  for (const s of ["opening", "casino", "board", "stage", "finale"]) $(s).hidden = s !== scene;
-  document.body.classList.toggle("playing", scene !== "opening");
-  document.body.classList.toggle("in-casino", scene === "casino");
-  if (scene === "board") drawBoard();
-  $(focusOn[scene])?.focus({ preventScroll: true });
-  scrollTo(0, 0);
-  progress();
-}
-function progress() {
-  const done = show.filter((c) => c.revealed).length;
-  $("progress").textContent = `${done} of ${show.length} revealed` + (saveWorks ? "" : " (not saved in this browser)");
-}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 function el(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -41,36 +9,25 @@ function el(tag, text, className) {
   return node;
 }
 
-// ---------- Category board ----------
-function columns() {
-  const w = innerWidth;
-  return w < 520 ? 2 : w < 900 ? 3 : show.length > 15 ? 6 : show.length > 12 ? 5 : 4;
+// ---------- Scenes ----------
+const SCENES = ["opening", "welcome", "wheel", "roulette", "board", "vote", "stage", "finale"];
+let scene = "opening";
+function go(next) {
+  const changed = scene !== next;
+  scene = next;
+  for (const s of SCENES) $(s).hidden = s !== next;
+  document.body.classList.toggle("in-casino", next !== "opening");
+  document.body.classList.toggle("playing", next !== "opening" && next !== "welcome");
+  if (!changed) return;
+  $(next).querySelector("[tabindex='-1']")?.focus({ preventScroll: true });
+  scrollTo(0, 0);
 }
-function drawBoard() {
-  $("tiles").style.setProperty("--cols", columns());
-  $("tiles").replaceChildren(...show.map((c, i) => {
-    const li = el("li");
-    const b = el("button", undefined, "tile" + (c.revealed ? " done" : ""));
-    b.type = "button";
-    if (c.revealed) b.append(el("span", c.name), el("b", c.winner));
-    else {
-      b.append(el("span", i + 1, "num"));
-      b.setAttribute("aria-label", `Category ${i + 1}`);
-    }
-    b.onclick = async (e) => {
-      if (busy) return;
-      const box = b.getBoundingClientRect();
-      shoot(b, e.detail ? e.clientX - box.left : box.width * 0.7, e.detail ? e.clientY - box.top : box.height * 0.35);
-      setBusy(true);
-      await wait(280);
-      driftTo(() => open(i));
-    };
-    li.append(b);
-    return li;
-  }));
-  const allDone = show.every((c) => c.revealed);
-  $("spinBtn").hidden = allDone;
-  $("finaleBtn").hidden = !allDone;
+// While a car or a gun is on screen, updates from the lobby wait their turn (see party.js).
+let busy = false;
+function setBusy(on) {
+  busy = on;
+  document.body.classList.toggle("busy", on);
+  if (!on) queueMicrotask(() => { if (!busy) party.catchUp(); });
 }
 function shoot(tile, x, y) {
   const hole = el("span", undefined, "hole");
@@ -79,86 +36,8 @@ function shoot(tile, x, y) {
   tile.append(hole);
   sound.shot();
 }
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-async function spin() {
-  const left = show.map((c, i) => i).filter((i) => !show[i].revealed);
-  if (busy || !left.length) return;
-  setBusy(true);
-  const buttons = [...document.querySelectorAll(".tile")];
-  const pick = left[Math.floor(Math.random() * left.length)];
-  if (!calm.matches && left.length > 1) {
-    let last = pick;
-    for (let i = 0; i < 16; i++) {
-      const others = left.filter((x) => x !== last);
-      last = others[Math.floor(Math.random() * others.length)];
-      buttons[last].classList.add("lit");
-      sound.blip();
-      await wait(70 + i * i * 1.1);
-      buttons[last].classList.remove("lit");
-    }
-  }
-  buttons[pick].classList.add("lit");
-  const { width, height } = buttons[pick].getBoundingClientRect();
-  for (const [x, y] of [[0.2, 0.3], [0.78, 0.28], [0.7, 0.75]]) {
-    shoot(buttons[pick], width * x, height * y);
-    await wait(140);
-  }
-  await wait(450);
-  driftTo(() => open(pick));
-}
-// Everything that could change the scene is locked while lights are running.
-function setBusy(on) {
-  busy = on;
-  for (const id of ["startBtn", "spinBtn", "finaleBtn", "revealBtn", "backBtn", "setupBtn"]) $(id).disabled = on;
-}
 
-// ---------- Winner reveal ----------
-function open(i) {
-  current = i;
-  const c = show[i];
-  $("catName").textContent = c.name;
-  $("catDesc").textContent = c.description;
-  $("catDesc").hidden = !c.description;
-  $("announce").textContent = "";
-  $("missing").hidden = !!c.winner;
-  $("passed").hidden = !c.revealed;
-  $("revealBtn").hidden = c.revealed;
-  $("revealBtn").textContent = c.winner ? "Reveal the winner" : "Add the winner";
-  go("stage");
-  paint(c);
-}
-async function reveal() {
-  const c = show[current];
-  if (busy) return;
-  if (!c.winner) return openSetup(current);
-  setBusy(true);
-  const sign = blankSign(cells(c.winner));
-  if (!calm.matches) {
-    // Spray across the sign, slightly out of order, until the name is shot through it.
-    sign.holes.sort((a, b) => a.spray - b.spray);
-    const burst = Math.ceil(sign.holes.length / 34);
-    $("plate").classList.add("firing");
-    sound.duck();
-    for (let i = 0; i < sign.holes.length; i += burst) {
-      punch(sign, sign.holes.slice(i, i + burst));
-      sound.shot();
-      await wait(85);
-    }
-    $("plate").classList.remove("firing");
-    await wait(350);
-  } else punch(sign, sign.holes);
-  c.revealed = true;
-  save();
-  sound.fanfare();
-  cash();
-  $("passed").hidden = false;
-  $("announce").textContent = `The winner is ${c.winner}`;
-  setBusy(false);
-  $("revealBtn").hidden = true;
-  $("backBtn").focus();
-  progress();
-}
-
+// ---------- The steel sign ----------
 // The winner's name in bullet holes. The name is drawn small on a hidden canvas,
 // and every pixel of it becomes one hole in the steel sign.
 function cells(text) {
@@ -236,16 +115,32 @@ function punch({ g, step, h }, holes) {
     g.fill();
   }
 }
-function paint(c) {
-  const sign = blankSign(cells(c.revealed ? c.winner : ""));
-  punch(sign, sign.holes);
-  if (c.revealed) return;
-  const { g, h } = sign;
+function paint(name) {
+  const plate = blankSign(cells(name || ""));
+  punch(plate, plate.holes);
+  if (name) return;
+  const { g, h } = plate;
   g.fillStyle = "#ffffff30";
   g.font = `${h * 0.62}px Anton, Impact, sans-serif`;
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillText("? ? ?", g.canvas.width / 2, h * 0.52);
+}
+// Sprays across the sign, slightly out of order, until the name is shot through it.
+async function shootName(name) {
+  const plate = blankSign(cells(name));
+  if (calm.matches) return punch(plate, plate.holes);
+  plate.holes.sort((a, b) => a.spray - b.spray);
+  const burst = Math.ceil(plate.holes.length / 34);
+  $("plate").classList.add("firing");
+  sound.duck();
+  for (let i = 0; i < plate.holes.length; i += burst) {
+    punch(plate, plate.holes.slice(i, i + burst));
+    sound.shot();
+    await wait(85);
+  }
+  $("plate").classList.remove("firing");
+  await wait(350);
 }
 
 // ---------- Drift ----------
@@ -372,32 +267,23 @@ function cash() {
   });
 }
 
-// ---------- Finale ----------
-function finale() {
-  $("winners").replaceChildren(...show.map((c) => {
-    const li = el("li");
-    li.append(el("span", c.name), el("b", c.winner));
-    return li;
-  }));
-  go("finale");
-  sound.fanfare();
-  cash();
+// ---------- Awards setup ----------
+const KEY = "javla-show-2026";
+function loadAwards() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    if (Array.isArray(saved) && saved.length) return saved.map(({ name, description }) => ({ name, description }));
+  } catch { /* unreadable or blocked storage: use the starting list */ }
+  return DEFAULT_CATEGORIES;
 }
-
-// ---------- Host setup ----------
-function editRow(c) {
+let awards = loadAwards();
+function editRow(award) {
   const row = el("div", undefined, "edit");
-  row.revealed = c.revealed;
-  row.oldWinner = c.winner;
-  for (const [key, label, max] of [["name", "Category", 60], ["description", "Description", 120], ["winner", "Winner", 24]]) {
+  for (const [key, label, max] of [["name", "Award", 60], ["description", "Description", 120]]) {
     const wrap = el("label", label);
     const input = el("input");
-    input.name = key;
-    input.value = c[key];
-    input.maxLength = max;
-    input.required = key === "name";
-    input.pattern = key === "name" ? ".*\\S.*" : ".*";
-    input.autocomplete = "off";
+    Object.assign(input, { name: key, value: award[key] || "", maxLength: max, required: key === "name", autocomplete: "off" });
+    if (key === "name") input.pattern = ".*\\S.*";
     wrap.append(input);
     row.append(wrap);
   }
@@ -407,59 +293,24 @@ function editRow(c) {
   row.append(remove);
   return row;
 }
-function openSetup(focusIndex) {
-  $("rows").replaceChildren(...show.map(editRow));
+$("setupBtn").onclick = () => {
+  $("rows").replaceChildren(...awards.map(editRow));
   $("setup").showModal();
-  if (Number.isInteger(focusIndex)) $("rows").children[focusIndex].querySelector("[name=winner]").focus();
-}
-$("setupForm").onsubmit = () => {
-  show = [...$("rows").children].map((row) => {
-    const value = (name) => row.querySelector(`[name=${name}]`).value.trim();
-    const winner = value("winner");
-    return { name: value("name"), description: value("description"), winner, revealed: !!winner && row.revealed && winner === row.oldWinner };
-  });
-  save();
-  if (!$("stage").hidden && show[current]) open(current);
-  else if (!$("board").hidden || !$("finale").hidden) go("board");
-  progress();
 };
 $("addBtn").onclick = () => {
-  const row = editRow({ name: "", description: "", winner: "", revealed: false });
+  if ($("rows").children.length >= 40) return;
+  const row = editRow({});
   $("rows").append(row);
   row.querySelector("input").focus();
 };
-$("resetBtn").onclick = () => {
-  for (const row of $("rows").children) row.revealed = false;
-  $("resetBtn").textContent = "Winners will hide when you save";
-};
-$("setup").onclose = () => { $("resetBtn").textContent = "Hide all winners again"; };
 $("cancelBtn").onclick = () => $("setup").close();
-
-// ---------- Controls ----------
-// Start the show: drift, then on through the casino wall. The casino has its own address
-// (#casino). The category board is not linked from it yet, and lives at #board.
-const fromAddress = () => ({ "#casino": "casino", "#board": "board" })[location.hash] || "opening";
-function enterCasino() {
-  history.pushState(null, "", "#casino");
-  setBusy(false);
-  go("casino");
-}
-$("startBtn").onclick = () => {
-  if (busy) return;
-  if (calm.matches) enterCasino();
-  else driftTo(() => casino.crash(enterCasino), true);
+$("setupForm").onsubmit = () => {
+  awards = [...$("rows").children].map((row) => ({
+    name: row.querySelector("[name=name]").value.trim(),
+    description: row.querySelector("[name=description]").value.trim()
+  }));
+  try { localStorage.setItem(KEY, JSON.stringify(awards)); } catch { /* still used for this visit */ }
+  party.awardsChanged();
 };
-addEventListener("popstate", () => { if (!busy) go(fromAddress()); });
-$("spinBtn").onclick = spin;
-$("revealBtn").onclick = reveal;
-$("backBtn").onclick = () => go("board");
-$("finaleBtn").onclick = finale;
-$("finaleBack").onclick = () => go("board");
-$("setupBtn").onclick = () => openSetup();
-addEventListener("resize", () => {
-  $("tiles").style.setProperty("--cols", columns());
-  if (!$("stage").hidden && !busy) paint(show[current]);
-});
 document.fonts.load('700 20px "Barlow Condensed"');
-document.fonts.load('20px Anton');
-go(fromAddress());
+document.fonts.load("20px Anton");
