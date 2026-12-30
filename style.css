@@ -105,15 +105,16 @@ main { flex: 1; display: grid; padding: clamp(1rem, 3vh, 2.5rem) 1rem; }
 .panel { width: min(430px, 100%); display: grid; gap: .9rem; padding: 1.2rem; border-radius: 6px; background: #1d0b2ee8; }
 .field { font-weight: 700; }
 .field input { display: block; width: 100%; min-height: 46px; margin-top: .2rem; padding: .4rem .7rem; border: 1px solid #ffffff70; border-radius: 4px; background: #ffffff14; color: #fff; font: 700 1.25rem var(--body); }
-#codeInput { text-transform: uppercase; letter-spacing: .2em; }
 .panel .row { gap: .6rem; }
 .panel .row .big { flex: 1; padding-inline: .8rem; font-size: 1.15rem; white-space: nowrap; }
 .link { min-height: 34px; padding: 0 .3rem; border: 0; background: none; color: var(--sun); text-decoration: underline; text-underline-offset: 3px; }
 .room-top { display: flex; align-items: center; justify-content: space-between; }
-.room-top p, #roomWait { margin: 0; }
-.room-top b { font: 400 1.5rem/1 var(--display); letter-spacing: .08em; color: var(--sun); }
+#roomWait { margin: 0; }
+.room-top h2 { margin: 0; font: 400 1.5rem/1 var(--display); color: var(--sun); }
 .people { list-style: none; margin: 0; padding: 0; max-height: 34vh; overflow: auto; }
 .people li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; min-height: 38px; font-size: 1.25rem; font-weight: 700; border-top: 1px solid #ffffff22; }
+.people .link { font-size: 1rem; font-weight: 500; }
+.people .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .people .away { opacity: .5; }
 .tag { font-weight: 500; font-size: 1rem; color: var(--sun); }
 #roomWait { text-align: center; }

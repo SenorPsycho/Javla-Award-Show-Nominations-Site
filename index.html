@@ -31,24 +31,19 @@
       <label class="field">Your name
         <input id="nameInput" maxlength="16" required autocomplete="nickname">
       </label>
-      <label class="field" id="codeField">Lobby code
-        <input id="codeInput" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
-      </label>
-      <div class="row">
-        <button type="submit" id="joinBtn" class="big">Join lobby</button>
-        <button type="button" id="hostBtn" class="big alt">Host a new lobby</button>
-      </div>
+      <button type="submit" id="joinBtn" class="big">Join the lobby</button>
       <button type="button" id="botsBtn" class="link">Try it alone with bots</button>
     </form>
 
     <div id="room" class="panel" hidden>
       <div class="room-top">
-        <p>Lobby <b id="roomCode"></b></p>
-        <button type="button" id="inviteBtn" class="plain">Copy invite link</button>
+        <h2 id="roomTitle"></h2>
+        <button type="button" id="inviteBtn" class="plain">Copy link for friends</button>
       </div>
       <ul id="roomPlayers" class="people"></ul>
       <button type="button" id="goBtn" class="big">Everyone's in, drive</button>
       <p id="roomWait"></p>
+      <button type="button" id="lobbyHostBtn" class="plain">Take over as host</button>
     </div>
   </section>
 
@@ -131,6 +126,7 @@
     <button type="button" id="powerBtn" class="small">Use it</button>
   </div>
   <button type="button" id="takeHostBtn" class="small" hidden>Take over as host</button>
+  <button type="button" id="restartBtn" class="small" hidden>Start over</button>
 </aside>
 
 <canvas id="cash" class="fx" aria-hidden="true"></canvas>
@@ -140,7 +136,7 @@
 <dialog id="setup" aria-labelledby="setupTitle">
   <form id="setupForm" method="dialog">
     <h2 id="setupTitle">Awards setup</h2>
-    <p>The awards for the lobby you host. They're saved in this browser.</p>
+    <p>The awards for the shows you host. They're saved in this browser.</p>
     <div id="rows"></div>
     <button type="button" id="addBtn" class="small">Add an award</button>
     <div class="setup-actions">
@@ -156,6 +152,14 @@
     <h2 id="debtTitle">Clear whose debt?</h2>
     <ul id="debtors" class="people"></ul>
     <div class="setup-actions"><span class="grow"></span><button class="small">Cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="restartDialog" class="narrow" aria-labelledby="restartTitle">
+  <form id="restartForm" method="dialog">
+    <h2 id="restartTitle">Start the show over?</h2>
+    <p>Everyone goes back to the lobby. All points and winners so far are lost.</p>
+    <div class="setup-actions"><span class="grow"></span><button type="button" id="keepBtn" class="small">Keep playing</button><button type="submit" class="small main">Start over</button></div>
   </form>
 </dialog>
 
