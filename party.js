@@ -28,7 +28,6 @@ const party = (() => {
 
   // ---------- Getting in ----------
   const seat = () => { try { return JSON.parse(localStorage.getItem(SEAT)) || {}; } catch { return {}; } };
-  const ownAwards = () => { try { return !!localStorage.getItem(KEY); } catch { return false; } };
   const keepSeat = (value) => { try { localStorage.setItem(SEAT, JSON.stringify(value)); } catch { /* they will just join as new */ } };
 
   function openForm() {
@@ -60,7 +59,7 @@ const party = (() => {
   };
   function enter(name, back) {
     link?.leave();
-    link = net.live({ name, back, token: seat().token, categories: awards }, { ...events, token: (token) => keepSeat({ token, name }) });
+    link = net.live({ name, back, token: seat().token }, { ...events, token: (token) => keepSeat({ token, name }) });
   }
   const typedName = () => { const ok = $("nameInput").reportValidity(); return ok && $("nameInput").value.trim(); };
 
@@ -73,7 +72,7 @@ const party = (() => {
   $("botsBtn").onclick = () => {
     const name = typedName();
     link?.leave();
-    if (name) link = net.practice(name, awards, events);
+    if (name) link = net.practice(name, events);
   };
   $("inviteBtn").onclick = async () => {
     const address = location.origin + location.pathname;
@@ -85,6 +84,8 @@ const party = (() => {
   function receive(next) {
     early = next.now - Date.now();
     waiting = next;
+    const { name } = next.players.find((p) => p.id === next.you);
+    if (next.code !== "BOTS" && seat().name !== name) keepSeat({ ...seat(), name });
     if (!busy) catchUp();
   }
   function catchUp() {
@@ -92,7 +93,6 @@ const party = (() => {
     const before = state;
     state = waiting;
     waiting = null;
-    if (state.phase === "lobby" && hosting() && before?.host !== state.you && ownAwards()) send("categories", { categories: awards }); // a new host brings their own awards
     if (before && state.news && state.news.n !== before.news?.n) {
       const { by, on, power } = state.news;
       const whose = by === on ? "their own" : `${on}'s`;
@@ -130,7 +130,6 @@ const party = (() => {
   }
   function header() {
     $("progress").textContent = !state ? "" : state.code === "BOTS" ? "Practice with bots" : `${state.players.filter((p) => p.online).length} here`;
-    show("setupBtn", !state || (state.phase === "lobby" && hosting()));
   }
 
   // ---------- Points and power-ups ----------
@@ -195,6 +194,15 @@ const party = (() => {
     $("roomPlayers").replaceChildren(...state.players.map((p) => {
       const li = el("li", undefined, p.online ? "" : "away");
       li.append(el("span", mark(p), "name"));
+      if (p.id === state.you) {
+        const b = el("button", "Rename", "link");
+        b.onclick = () => {
+          $("renameInput").value = p.name;
+          $("renameDialog").showModal();
+          $("renameInput").select();
+        };
+        li.append(b);
+      }
       if (p.id === state.host) li.append(el("span", "host", "tag"));
       else if (hosting() && !bots) {
         for (const [text, action] of [["Make host", "giveHost"], ["Remove", "remove"]]) {
@@ -214,6 +222,16 @@ const party = (() => {
     show("lobbyHostBtn", !player(state.host)?.online);
   }
   $("goBtn").onclick = () => send("start");
+  $("leaveBtn").onclick = () => {
+    $("nameInput").value = me().name;
+    if (state.code !== "BOTS") {
+      send("leave");
+      keepSeat({ name: me().name });
+    }
+    leave();
+  };
+  $("renameForm").onsubmit = () => send("rename", { name: $("renameInput").value });
+  $("renameCancelBtn").onclick = () => $("renameDialog").close();
 
   // ---------- Welcome cutscene ----------
   // Seconds after the show starts. The drive and the crash take the first four.
@@ -331,11 +349,7 @@ const party = (() => {
   $("closeBetsBtn").onclick = () => send("closeBets");
 
   // ---------- Board ----------
-  function columns() {
-    const w = $("board").clientWidth || innerWidth;
-    const n = state.categories.length;
-    return Math.min(n, w < 480 ? 2 : w < 760 ? 3 : n > 15 ? 6 : n > 12 ? 5 : 4);
-  }
+  const columns = () => (innerWidth < 720 ? 2 : Math.min(5, state.categories.length));
   function board() {
     const left = state.categories.filter((c) => !c.result).length;
     $("boardTitle").textContent = hosting() ? "Shoot an award to open the vote" : `${hostName()} is picking the next award`;
@@ -488,5 +502,5 @@ const party = (() => {
   header();
   if (location.hash) history.replaceState(null, "", location.pathname + location.search);
   if (seat().token) enter(seat().name, true);
-  return { catchUp, awardsChanged() { if (state?.phase === "lobby" && hosting()) send("categories", { categories: awards }); } };
+  return { catchUp };
 })();
