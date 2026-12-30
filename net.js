@@ -4,14 +4,14 @@ const net = (() => {
   const server = /\.github\.io$|^$/.test(location.hostname) ? LOBBY_SERVER || null : location.origin;
 
   // events: state, token, refused, gone, down
-  function live({ name, token, back, categories }, events) {
+  function live({ name, token, back }, events) {
     let socket, retry, heartbeat, heard, over = false, tries = 0;
     function connect() {
       socket = new WebSocket(`${server.replace(/^http/, "ws")}/api/lobby`);
       const mine = socket;
       socket.onopen = () => {
         heard = Date.now();
-        socket.send(JSON.stringify({ do: "join", name, token, back, categories }));
+        socket.send(JSON.stringify({ do: "join", name, token, back }));
         heartbeat = setInterval(() => {
           if (Date.now() - heard > 45000) mine.close();
           else if (mine.readyState === WebSocket.OPEN) mine.send("ping");
@@ -24,7 +24,7 @@ const net = (() => {
         if (message.token) { token = message.token; events.token(token); }
         if (message.refused) events.refused(message.refused);
         if ("gone" in message) { over = true; events.gone(message.gone); }
-        if (message.state) { tries = 0; back = false; events.state(message.state); }
+        if (message.state) { tries = 0; back = false; name = message.state.players.find((p) => p.id === message.state.you).name; events.state(message.state); }
       };
       socket.onclose = () => {
         clearInterval(heartbeat);
@@ -44,9 +44,9 @@ const net = (() => {
     };
   }
 
-  function practice(name, categories, events, bots = 4) {
+  function practice(name, events, bots = 4) {
     const Game = JavlaGame;
-    const game = Game.create("BOTS", categories);
+    const game = Game.create("BOTS", JAVLA_AWARDS);
     const me = Game.join(game, name, null, "me");
     for (const bot of ["Lucky Bot", "Broke Bot", "Loud Bot", "Shady Bot", "Tilted Bot", "Sleepy Bot", "Petty Bot", "Rich Bot", "Smug Bot", "Wild Bot", "Salty Bot", "Dizzy Bot", "Cocky Bot", "Zen Bot"].slice(0, bots)) Game.join(game, bot, null, bot);
     const any = (list) => list[Math.floor(Math.random() * list.length)];

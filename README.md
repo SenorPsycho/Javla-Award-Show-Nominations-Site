@@ -16,7 +16,7 @@ The host can press **Start over** at any time. A show that everyone has left is 
 ## Changing things
 
 - Wheel slices, rounds, chips and the debt limit: `RULES` at the top of `game.js`
-- Starting awards: `categories.js`, or **Awards setup** on the opening page
+- Awards: `categories.js`
 
 ## Running it
 

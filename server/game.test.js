@@ -42,6 +42,22 @@ test("the first person in hosts, can hand it over, and leaving before the show f
   assert.equal(Game.join(s.game, "Player 2", null, "z").id, s.game.host, "a lobby never stays without a host");
 });
 
+test("in the lobby people can rename and leave, and the host role moves on", () => {
+  const s = lobby(3);
+  Game.act(s.game, s.ids[1], { do: "rename", name: "  New   name " }, 0);
+  assert.equal(s.game.players[1].name, "New name");
+  Game.act(s.game, s.ids[1], { do: "rename", name: "NEW NAME" }, 0);
+  refused(() => Game.act(s.game, s.ids[1], { do: "rename", name: "player 3" }, 0), /already has that name/);
+  refused(() => Game.act(s.game, s.ids[1], { do: "rename", name: " " }, 0), /Type a name/);
+  Game.act(s.game, s.host, { do: "leave" }, 0);
+  assert.equal(s.game.host, s.ids[1]);
+  Game.act(s.game, s.ids[1], { do: "start" }, 0);
+  refused(() => Game.act(s.game, s.ids[2], { do: "leave" }, 0), /before the show/);
+  const alone = lobby(1);
+  Game.act(alone.game, alone.host, { do: "leave" }, 0);
+  assert.equal(Game.join(alone.game, "Next", null, "n").id, alone.game.host);
+});
+
 test("the host can start over in the middle of a show", () => {
   const s = lobby(3);
   Game.act(s.game, s.host, { do: "start" }, s.now);

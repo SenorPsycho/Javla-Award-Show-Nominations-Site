@@ -19,7 +19,6 @@
   <span id="progress" class="bar-progress"></span>
   <span class="stars" aria-hidden="true">★★★★★★</span>
   <button type="button" id="soundBtn" class="plain" aria-pressed="false">Sound off</button>
-  <button type="button" id="setupBtn" class="plain">Awards setup</button>
 </header>
 
 <main>
@@ -44,6 +43,7 @@
       <button type="button" id="goBtn" class="big">Everyone's in, drive</button>
       <p id="roomWait"></p>
       <button type="button" id="lobbyHostBtn" class="plain">Take over as host</button>
+      <button type="button" id="leaveBtn" class="link">Leave the lobby</button>
     </div>
   </section>
 
@@ -133,21 +133,7 @@
 <canvas id="crash" class="fx" aria-hidden="true" hidden></canvas>
 <canvas id="drift" class="fx" aria-hidden="true"></canvas>
 
-<dialog id="setup" aria-labelledby="setupTitle">
-  <form id="setupForm" method="dialog">
-    <h2 id="setupTitle">Awards setup</h2>
-    <p>The awards for the shows you host. They're saved in this browser.</p>
-    <div id="rows"></div>
-    <button type="button" id="addBtn" class="small">Add an award</button>
-    <div class="setup-actions">
-      <span class="grow"></span>
-      <button type="button" id="cancelBtn" class="small">Cancel</button>
-      <button type="submit" class="small main">Save</button>
-    </div>
-  </form>
-</dialog>
-
-<dialog id="debtDialog" class="narrow" aria-labelledby="debtTitle">
+<dialog id="debtDialog" aria-labelledby="debtTitle">
   <form method="dialog">
     <h2 id="debtTitle">Clear whose debt?</h2>
     <ul id="debtors" class="people"></ul>
@@ -155,7 +141,17 @@
   </form>
 </dialog>
 
-<dialog id="restartDialog" class="narrow" aria-labelledby="restartTitle">
+<dialog id="renameDialog" aria-labelledby="renameTitle">
+  <form id="renameForm" method="dialog">
+    <h2 id="renameTitle">Change your name</h2>
+    <label class="field">New name
+      <input id="renameInput" maxlength="16" required autocomplete="nickname">
+    </label>
+    <div class="setup-actions"><span class="grow"></span><button type="button" id="renameCancelBtn" class="small">Cancel</button><button type="submit" class="small main">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="restartDialog" aria-labelledby="restartTitle">
   <form id="restartForm" method="dialog">
     <h2 id="restartTitle">Start the show over?</h2>
     <p>Everyone goes back to the lobby. All points and winners so far are lost.</p>

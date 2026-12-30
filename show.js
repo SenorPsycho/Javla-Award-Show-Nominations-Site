@@ -1,4 +1,4 @@
-// Shared pieces of the show: scenes, the steel sign, the drift, falling cash and the awards list.
+// Shared pieces of the show: scenes, the steel sign, the drift and falling cash.
 const $ = (id) => document.getElementById(id);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -267,50 +267,5 @@ function cash() {
   });
 }
 
-// ---------- Awards setup ----------
-const KEY = "javla-show-2026";
-function loadAwards() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY));
-    if (Array.isArray(saved) && saved.length) return saved.map(({ name, description }) => ({ name, description }));
-  } catch { /* unreadable or blocked storage: use the starting list */ }
-  return DEFAULT_CATEGORIES;
-}
-let awards = loadAwards();
-function editRow(award) {
-  const row = el("div", undefined, "edit");
-  for (const [key, label, max] of [["name", "Award", 60], ["description", "Description", 120]]) {
-    const wrap = el("label", label);
-    const input = el("input");
-    Object.assign(input, { name: key, value: award[key] || "", maxLength: max, required: key === "name", autocomplete: "off" });
-    if (key === "name") input.pattern = ".*\\S.*";
-    wrap.append(input);
-    row.append(wrap);
-  }
-  const remove = el("button", "Remove", "small");
-  remove.type = "button";
-  remove.onclick = () => { if ($("rows").children.length > 1) row.remove(); };
-  row.append(remove);
-  return row;
-}
-$("setupBtn").onclick = () => {
-  $("rows").replaceChildren(...awards.map(editRow));
-  $("setup").showModal();
-};
-$("addBtn").onclick = () => {
-  if ($("rows").children.length >= 40) return;
-  const row = editRow({});
-  $("rows").append(row);
-  row.querySelector("input").focus();
-};
-$("cancelBtn").onclick = () => $("setup").close();
-$("setupForm").onsubmit = () => {
-  awards = [...$("rows").children].map((row) => ({
-    name: row.querySelector("[name=name]").value.trim(),
-    description: row.querySelector("[name=description]").value.trim()
-  }));
-  try { localStorage.setItem(KEY, JSON.stringify(awards)); } catch { /* still used for this visit */ }
-  party.awardsChanged();
-};
 document.fonts.load('700 20px "Barlow Condensed"');
 document.fonts.load("20px Anton");

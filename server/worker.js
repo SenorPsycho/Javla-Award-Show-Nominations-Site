@@ -2,6 +2,7 @@
 // everyone's live connection. The rules themselves are in ../game.js.
 import { DurableObject } from "cloudflare:workers";
 import "../game.js";
+import "../categories.js";
 
 const Game = globalThis.JavlaGame;
 const DAY = 24 * 60 * 60 * 1000;
@@ -23,6 +24,7 @@ export class Lobby extends DurableObject {
     ctx.blockConcurrencyWhile(async () => {
       this.game = (await ctx.storage.get("game")) || null;
       if (!this.game) return;
+      if (this.game.phase === "lobby") this.game.categories = Game.freshAwards(globalThis.JAVLA_AWARDS); // the list may have changed
       // After a restart, only people with a live connection are really here.
       const here = new Set(ctx.getWebSockets().map((ws) => ws.deserializeAttachment()?.id));
       for (const p of this.game.players) p.online = here.has(p.id);
@@ -46,7 +48,7 @@ export class Lobby extends DurableObject {
     }
     if (!this.game) {
       if (message?.do !== "join") return;
-      this.game = Game.create("LIVE", message.categories);
+      this.game = Game.create("LIVE", globalThis.JAVLA_AWARDS);
     }
     try {
       Game.tick(this.game, now);

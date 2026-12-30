@@ -51,13 +51,11 @@ globalThis.JavlaGame = (() => {
     return here.length > 0 && here.every((p) => locked[p.id]);
   };
 
-  function cleanCategories(list) {
-    if (!Array.isArray(list)) return [];
-    return list.slice(0, 40).map((c) => ({ name: text(c?.name, 60), description: text(c?.description, 120), result: null })).filter((c) => c.name);
+  const freshAwards = (awards) => awards.map(({ name, description }) => ({ name, description, result: null }));
+  function create(code, awards) {
+    return { code, host: null, phase: "lobby", players: [], categories: freshAwards(awards), nextId: 1, timer: null };
   }
-  function create(code, categories) {
-    return { code, host: null, phase: "lobby", players: [], categories: cleanCategories(categories), nextId: 1, timer: null };
-  }
+  const nameTaken = (game, name, except) => game.players.some((p) => p !== except && p.name.toLowerCase() === name.toLowerCase());
 
   // Seats a player, or gives a returning one their seat back.
   function join(game, name, token, newToken) {
@@ -73,7 +71,7 @@ globalThis.JavlaGame = (() => {
       game.players = game.players.filter((p) => p.online || (!full && p.name.toLowerCase() !== name.toLowerCase()));
     }
     if (game.players.length >= RULES.maxPlayers) refuse(`This lobby is full. It holds ${RULES.maxPlayers} people.`);
-    if (game.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) refuse("Someone here already has that name. Pick another.");
+    if (nameTaken(game, name)) refuse("Someone here already has that name. Pick another.");
     const player = { id: "p" + game.nextId++, token: newToken, name, points: RULES.startPoints, power: null, online: true };
     game.players.push(player);
     if (!find(game, game.host)) game.host = player.id; // the first one in runs the show
@@ -219,15 +217,20 @@ globalThis.JavlaGame = (() => {
     start(game, me, _, now) {
       need(game.phase === "lobby", "The show has already started.");
       need(game.players.filter((p) => p.online).length >= RULES.minPlayers, `You need at least ${RULES.minPlayers} people.`);
-      need(game.categories.length, "Add at least one award in Awards setup.");
       game.players = game.players.filter((p) => p.online);
       startWelcome(game, now);
     },
-    categories(game, me, { categories }) {
-      need(game.phase === "lobby", "Awards can only be changed before the show starts.");
-      const list = cleanCategories(categories);
-      need(list.length, "Keep at least one award.");
-      game.categories = list;
+    rename(game, me, { name }) {
+      need(game.phase === "lobby", "You can only change your name before the show starts.");
+      name = text(name, 16);
+      need(name, "Type a name first.");
+      need(!nameTaken(game, name, me), "Someone here already has that name. Pick another.");
+      me.name = name;
+    },
+    leave(game, me) {
+      need(game.phase === "lobby", "You can only leave before the show starts.");
+      game.players = game.players.filter((p) => p !== me);
+      if (game.host === me.id) game.host = (game.players.find((p) => p.online) || game.players[0])?.id || null;
     },
     remove(game, me, { id }) {
       need(game.phase === "lobby" && id !== me.id, "You can only remove people before the show starts.");
@@ -332,7 +335,7 @@ globalThis.JavlaGame = (() => {
       game.host = id;
     }
   };
-  const HOST_ONLY = new Set(["start", "categories", "remove", "skip", "closeBets", "pick", "closeVote", "decide", "toBoard", "again", "giveHost"]);
+  const HOST_ONLY = new Set(["start", "remove", "skip", "closeBets", "pick", "closeVote", "decide", "toBoard", "again", "giveHost"]);
 
   function act(game, id, message, now) {
     const me = find(game, id);
@@ -364,5 +367,5 @@ globalThis.JavlaGame = (() => {
     };
   }
 
-  return { RULES, TIMES, RED, SPOTS, Refused, create, join, setOnline, act, tick, view, debtOf, spendable, sum };
+  return { RULES, TIMES, RED, SPOTS, Refused, create, freshAwards, join, setOnline, act, tick, view, debtOf, spendable, sum };
 })();
