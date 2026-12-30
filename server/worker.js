@@ -1,34 +1,17 @@
-// The lobby server: one Durable Object per lobby, holding that lobby's game and
+// The lobby server: one Durable Object holds the game that everyone shares, and
 // everyone's live connection. The rules themselves are in ../game.js.
 import { DurableObject } from "cloudflare:workers";
 import "../game.js";
 
 const Game = globalThis.JavlaGame;
 const DAY = 24 * 60 * 60 * 1000;
-const LETTERS = "ABCDEFGHJKMNPQRSTVWXYZ";
-const headers = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
+const EMPTY = 10 * 60 * 1000; // how long an empty lobby keeps its show
 
 export default {
   async fetch(request, env) {
-    const { pathname } = new URL(request.url);
-    if (pathname === "/api/lobby" && request.method === "POST") {
-      const raw = await request.text();
-      if (raw.length > 20000) return Response.json({ error: "Too many awards." }, { status: 413, headers });
-      let categories;
-      try { ({ categories } = JSON.parse(raw)); } catch { return Response.json({ error: "Bad request." }, { status: 400, headers }); }
-      const token = crypto.randomUUID();
-      for (let tries = 0; tries < 5; tries++) {
-        const code = Array.from(crypto.getRandomValues(new Uint8Array(5)), (n) => LETTERS[n % LETTERS.length]).join("");
-        if (await env.LOBBY.getByName(code).open(code, token, categories)) return Response.json({ code, token }, { headers });
-      }
-      return Response.json({ error: "Try again." }, { status: 503, headers });
-    }
-    const match = pathname.match(/^\/api\/lobby\/([A-Z]{5})$/);
-    if (match) {
-      if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
-      return env.LOBBY.getByName(match[1]).fetch(request);
-    }
-    return new Response("Not found", { status: 404 });
+    if (new URL(request.url).pathname !== "/api/lobby") return new Response("Not found", { status: 404 });
+    if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
+    return env.LOBBY.getByName("everyone").fetch(request);
   }
 };
 
@@ -46,28 +29,25 @@ export class Lobby extends DurableObject {
     });
   }
 
-  async open(code, token, categories) {
-    if (this.game) return false;
-    this.game = Game.create(code, token, categories);
-    await this.save();
-    return true;
-  }
-
   async fetch() {
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    if (!this.game) {
-      server.send(JSON.stringify({ gone: "There's no lobby with that code. Ask the host for a new link." }));
-      server.close(4004, "No lobby");
-    }
     return new Response(null, { status: 101, webSocket: client });
   }
 
   async webSocketMessage(ws, raw) {
-    if (!this.game || typeof raw !== "string" || raw.length > 20000) return;
+    if (typeof raw !== "string" || raw.length > 20000) return;
     let message;
     try { message = JSON.parse(raw); } catch { return; }
     const now = Date.now();
+    if (message?.do === "join" && message.back && !this.game?.players.some((p) => p.token === message.token)) {
+      ws.send(JSON.stringify({ gone: "" })); // a returning visitor whose show is over
+      return ws.close(4004, "No seat");
+    }
+    if (!this.game) {
+      if (message?.do !== "join") return;
+      this.game = Game.create("LIVE", message.categories);
+    }
     try {
       Game.tick(this.game, now);
       const seat = ws.deserializeAttachment();
@@ -100,7 +80,7 @@ export class Lobby extends DurableObject {
 
   async alarm() {
     if (!this.game) return;
-    if (!this.game.timer && !this.ctx.getWebSockets().length) { // empty for a day: forget the lobby
+    if (!this.game.timer && !this.game.players.some((p) => p.online)) { // left empty: the next person in starts fresh
       this.game = null;
       await this.ctx.storage.deleteAll();
       return;
@@ -112,7 +92,8 @@ export class Lobby extends DurableObject {
 
   async save() {
     await this.ctx.storage.put("game", this.game);
-    await this.ctx.storage.setAlarm(this.game.timer ? this.game.timer.at : Date.now() + DAY);
+    const idle = this.game.players.some((p) => p.online) ? DAY : EMPTY;
+    await this.ctx.storage.setAlarm(this.game.timer ? this.game.timer.at : Date.now() + idle);
   }
   share() {
     const now = Date.now();

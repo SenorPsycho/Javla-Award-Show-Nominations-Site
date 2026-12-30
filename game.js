@@ -55,8 +55,8 @@ globalThis.JavlaGame = (() => {
     if (!Array.isArray(list)) return [];
     return list.slice(0, 40).map((c) => ({ name: text(c?.name, 60), description: text(c?.description, 120), result: null })).filter((c) => c.name);
   }
-  function create(code, hostToken, categories) {
-    return { code, hostToken, host: null, phase: "lobby", players: [], categories: cleanCategories(categories), nextId: 1, timer: null };
+  function create(code, categories) {
+    return { code, host: null, phase: "lobby", players: [], categories: cleanCategories(categories), nextId: 1, timer: null };
   }
 
   // Seats a player, or gives a returning one their seat back.
@@ -68,12 +68,15 @@ globalThis.JavlaGame = (() => {
     }
     name = text(name, 16);
     if (!name) refuse("Type a name first.");
+    if (game.phase === "lobby") { // someone who left before the show doesn't keep their name or a full lobby's seat
+      const full = game.players.length >= RULES.maxPlayers;
+      game.players = game.players.filter((p) => p.online || (!full && p.name.toLowerCase() !== name.toLowerCase()));
+    }
     if (game.players.length >= RULES.maxPlayers) refuse(`This lobby is full. It holds ${RULES.maxPlayers} people.`);
     if (game.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) refuse("Someone here already has that name. Pick another.");
-    const isHost = token && token === game.hostToken;
-    const player = { id: "p" + game.nextId++, token: isHost ? token : newToken, name, points: RULES.startPoints, power: null, online: true };
+    const player = { id: "p" + game.nextId++, token: newToken, name, points: RULES.startPoints, power: null, online: true };
     game.players.push(player);
-    if (isHost) game.host = player.id;
+    if (!find(game, game.host)) game.host = player.id; // the first one in runs the show
     if (game.phase === "wheel") game.wheel.order.push(player.id);
     return player;
   }
@@ -316,16 +319,20 @@ globalThis.JavlaGame = (() => {
       game.phase = game.categories.every((c) => c.result) ? "finale" : "board";
     },
     again(game) {
-      need(game.phase === "finale", "Finish the show first.");
-      game.phase = "lobby";
+      need(game.phase !== "lobby", "The show hasn't started yet.");
+      Object.assign(game, { phase: "lobby", timer: null, wheel: null, roulette: null, award: null });
       game.players = game.players.filter((p) => p.online);
     },
     takeHost(game, me) {
       need(!find(game, game.host)?.online, "The host is still here.");
       game.host = me.id;
+    },
+    giveHost(game, me, { id }) {
+      need(find(game, id)?.online, "They aren't here right now.");
+      game.host = id;
     }
   };
-  const HOST_ONLY = new Set(["start", "categories", "remove", "skip", "closeBets", "pick", "closeVote", "decide", "toBoard", "again"]);
+  const HOST_ONLY = new Set(["start", "categories", "remove", "skip", "closeBets", "pick", "closeVote", "decide", "toBoard", "again", "giveHost"]);
 
   function act(game, id, message, now) {
     const me = find(game, id);

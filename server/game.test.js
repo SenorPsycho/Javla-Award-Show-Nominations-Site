@@ -5,8 +5,8 @@ const Game = globalThis.JavlaGame;
 const { RULES, TIMES } = Game;
 
 function lobby(count, awards = 2) {
-  const game = Game.create("ABCDE", "host-token", Array.from({ length: awards }, (_, i) => ({ name: `Award ${i + 1}`, description: "" })));
-  const ids = Array.from({ length: count }, (_, i) => Game.join(game, `Player ${i + 1}`, i ? null : "host-token", `token-${i}`).id);
+  const game = Game.create("TEST", Array.from({ length: awards }, (_, i) => ({ name: `Award ${i + 1}`, description: "" })));
+  const ids = Array.from({ length: count }, (_, i) => Game.join(game, `Player ${i + 1}`, null, `token-${i}`).id);
   return { game, ids, host: ids[0], now: 1000 };
 }
 const refused = (fn, pattern) => assert.throws(fn, (e) => e instanceof Game.Refused && pattern.test(e.message));
@@ -28,6 +28,31 @@ test("a lobby holds 15 and starts with 2", () => {
   refused(() => Game.act(pair.game, pair.ids[1], { do: "start" }, 0), /Only the host/);
   Game.act(pair.game, pair.host, { do: "start" }, 0);
   assert.equal(pair.game.phase, "welcome");
+});
+
+test("the first person in hosts, can hand it over, and leaving before the show frees the seat", () => {
+  const s = lobby(15);
+  assert.equal(s.game.host, s.ids[0]);
+  Game.setOnline(s.game, s.ids[3], false, 0);
+  assert.equal(Game.join(s.game, "player 4", null, "x").name, "player 4");
+  refused(() => Game.join(s.game, "Extra", null, "y"), /full/);
+  Game.act(s.game, s.host, { do: "giveHost", id: s.ids[1] }, 0);
+  refused(() => Game.act(s.game, s.host, { do: "start" }, 0), /Only the host/);
+  Game.setOnline(s.game, s.ids[1], false, 0);
+  assert.equal(Game.join(s.game, "Player 2", null, "z").id, s.game.host, "a lobby never stays without a host");
+});
+
+test("the host can start over in the middle of a show", () => {
+  const s = lobby(3);
+  Game.act(s.game, s.host, { do: "start" }, s.now);
+  Game.act(s.game, s.host, { do: "skip" }, s.now);
+  Game.act(s.game, s.game.wheel.order[0], { do: "spin" }, s.now);
+  Game.act(s.game, s.host, { do: "again" }, s.now);
+  assert.equal(s.game.phase, "lobby");
+  assert.equal(Game.tick(s.game, s.now + 60000), false, "nothing from the old show may still run");
+  assert.equal(s.game.players.length, 3);
+  Game.act(s.game, s.host, { do: "start" }, s.now);
+  assert.ok(s.game.players.every((p) => p.points === 0 && !p.power));
 });
 
 test("everyone spins the wheel exactly once, in turn", () => {

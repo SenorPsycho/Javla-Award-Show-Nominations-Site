@@ -27,27 +27,22 @@ const party = (() => {
   }
 
   // ---------- Getting in ----------
-  const invited = () => (location.hash.match(/^#lobby=([A-Za-z]{5})$/)?.[1] || "").toUpperCase();
   const seat = () => { try { return JSON.parse(localStorage.getItem(SEAT)) || {}; } catch { return {}; } };
+  const ownAwards = () => { try { return !!localStorage.getItem(KEY); } catch { return false; } };
   const keepSeat = (value) => { try { localStorage.setItem(SEAT, JSON.stringify(value)); } catch { /* they will just join as new */ } };
 
   function openForm() {
-    const code = invited();
     show("startBtn", false);
     show("room", false);
     show("joinForm", true);
     $("nameInput").value ||= seat().name || "";
-    if (code) $("codeInput").value = code;
-    show("codeField", !code);
-    show("hostBtn", !code);
-    show("botsBtn", !code);
     $("nameInput").focus();
   }
   function leave(message) {
     link?.leave();
-    link = state = waiting = null;
-    history.replaceState(null, "", location.pathname + location.search);
-    $("codeInput").value = "";
+    link = waiting = null;
+    if (!state) return message && toast(message); // never got in, so there is nothing to leave
+    state = null;
     show("scores", false);
     go("opening");
     openForm();
@@ -63,10 +58,9 @@ const party = (() => {
     gone: leave,
     down() { if (state) toast("Connection lost. Reconnecting\u2026"); }
   };
-  function enter(code, name, token) {
+  function enter(name, back) {
     link?.leave();
-    history.replaceState(null, "", `#lobby=${code}`);
-    link = net.live(code, name, token, { ...events, token: (t) => keepSeat({ code, token: t, name }) });
+    link = net.live({ name, back, token: seat().token, categories: awards }, { ...events, token: (token) => keepSeat({ token, name }) });
   }
   const typedName = () => { const ok = $("nameInput").reportValidity(); return ok && $("nameInput").value.trim(); };
 
@@ -74,29 +68,17 @@ const party = (() => {
   $("joinForm").onsubmit = (e) => {
     e.preventDefault();
     const name = typedName();
-    const code = $("codeInput").value.trim().toUpperCase();
-    if (!name) return;
-    if (!/^[A-Z]{5}$/.test(code)) return toast("Type the 5-letter lobby code, or host a new lobby.");
-    enter(code, name, seat().code === code ? seat().token : null);
-  };
-  $("hostBtn").onclick = async () => {
-    const name = typedName();
-    if (!name) return;
-    $("hostBtn").disabled = true;
-    try {
-      const { code, token } = await net.open(awards);
-      enter(code, name, token);
-    } catch (error) { toast(error.message); }
-    $("hostBtn").disabled = false;
+    if (name) enter(name);
   };
   $("botsBtn").onclick = () => {
     const name = typedName();
+    link?.leave();
     if (name) link = net.practice(name, awards, events);
   };
   $("inviteBtn").onclick = async () => {
-    const address = `${location.origin}${location.pathname}#lobby=${state.code}`;
-    try { await navigator.clipboard.writeText(address); toast("Invite link copied. Send it to your friends."); }
-    catch { prompt("Copy this invite link:", address); }
+    const address = location.origin + location.pathname;
+    try { await navigator.clipboard.writeText(address); toast("Link copied. Send it to your friends."); }
+    catch { prompt("Copy this link:", address); }
   };
 
   // ---------- Updates from the game ----------
@@ -110,6 +92,7 @@ const party = (() => {
     const before = state;
     state = waiting;
     waiting = null;
+    if (state.phase === "lobby" && hosting() && before?.host !== state.you && ownAwards()) send("categories", { categories: awards }); // a new host brings their own awards
     if (before && state.news && state.news.n !== before.news?.n) {
       const { by, on, power } = state.news;
       const whose = by === on ? "their own" : `${on}'s`;
@@ -146,7 +129,7 @@ const party = (() => {
     ({ lobby, welcome, wheel, roulette, board, vote, count: vote, reveal, finale })[state.phase](before);
   }
   function header() {
-    $("progress").textContent = !state ? "" : state.code === "BOTS" ? "Practice with bots" : `Lobby ${state.code}`;
+    $("progress").textContent = !state ? "" : state.code === "BOTS" ? "Practice with bots" : `${state.players.filter((p) => p.online).length} here`;
     show("setupBtn", !state || (state.phase === "lobby" && hosting()));
   }
 
@@ -184,8 +167,12 @@ const party = (() => {
       $("powerBtn").disabled = !debtors || !moment;
     }
     show("takeHostBtn", !player(state.host)?.online);
+    show("restartBtn", hosting());
   }
-  $("takeHostBtn").onclick = () => send("takeHost");
+  $("takeHostBtn").onclick = $("lobbyHostBtn").onclick = () => send("takeHost");
+  $("restartBtn").onclick = () => $("restartDialog").showModal();
+  $("restartForm").onsubmit = () => send("again");
+  $("keepBtn").onclick = () => $("restartDialog").close();
   $("powerBtn").onclick = () => {
     $("debtors").replaceChildren(...state.players.filter(debtOf).map((p) => {
       const li = el("li", mark(p));
@@ -203,16 +190,20 @@ const party = (() => {
     show("joinForm", false);
     show("room", true);
     const bots = state.code === "BOTS";
-    $("roomCode").textContent = bots ? "with bots" : state.code;
+    $("roomTitle").textContent = bots ? "Lobby with bots" : "The lobby";
     show("inviteBtn", !bots);
     $("roomPlayers").replaceChildren(...state.players.map((p) => {
-      const li = el("li", mark(p), p.online ? "" : "away");
+      const li = el("li", undefined, p.online ? "" : "away");
+      li.append(el("span", mark(p), "name"));
       if (p.id === state.host) li.append(el("span", "host", "tag"));
       else if (hosting() && !bots) {
-        const b = el("button", "Remove", "link");
-        b.setAttribute("aria-label", `Remove ${p.name}`);
-        b.onclick = () => send("remove", { id: p.id });
-        li.append(b);
+        for (const [text, action] of [["Make host", "giveHost"], ["Remove", "remove"]]) {
+          const b = el("button", text, "link");
+          b.setAttribute("aria-label", `${text}: ${p.name}`);
+          b.disabled = action === "giveHost" && !p.online;
+          b.onclick = () => send(action, { id: p.id });
+          li.append(b);
+        }
       }
       return li;
     }));
@@ -220,7 +211,7 @@ const party = (() => {
     show("goBtn", hosting());
     $("goBtn").disabled = here < RULES.minPlayers;
     $("roomWait").textContent = !hosting() ? `Waiting for ${hostName()} to start.` : here < RULES.minPlayers ? "You need at least one more person." : `${here} of ${RULES.maxPlayers} seats taken.`;
-    show("takeHostBtn", false);
+    show("lobbyHostBtn", !player(state.host)?.online);
   }
   $("goBtn").onclick = () => send("start");
 
@@ -493,12 +484,9 @@ const party = (() => {
     else if (["wheel", "roulette", "board"].includes(scene)) ({ wheel, roulette, board })[scene](state);
   });
 
-  // An invite link asks for a name; someone who was already in goes straight back.
+  // Someone who was already in goes straight back to their seat.
   header();
-  if (invited()) {
-    const saved = seat();
-    if (saved.code === invited()) enter(saved.code, saved.name, saved.token);
-    else $("startBtn").textContent = "Join the show";
-  }
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+  if (seat().token) enter(seat().name, true);
   return { catchUp, awardsChanged() { if (state?.phase === "lobby" && hosting()) send("categories", { categories: awards }); } };
 })();

@@ -3,25 +3,15 @@
 const net = (() => {
   const server = /\.github\.io$|^$/.test(location.hostname) ? LOBBY_SERVER || null : location.origin;
 
-  async function open(categories) {
-    if (!server) throw new Error("Live lobbies aren't switched on yet. You can still try it with bots.");
-    let reply;
-    try { reply = await fetch(`${server}/api/lobby`, { method: "POST", body: JSON.stringify({ categories }) }); }
-    catch { throw new Error("Couldn't reach the lobby server. Check your connection and try again."); }
-    const body = await reply.json().catch(() => ({}));
-    if (!reply.ok) throw new Error(body.error || "Couldn't open a lobby. Try again.");
-    return body;
-  }
-
   // events: state, token, refused, gone, down
-  function live(code, name, token, events) {
+  function live({ name, token, back, categories }, events) {
     let socket, retry, heartbeat, heard, over = false, tries = 0;
     function connect() {
-      socket = new WebSocket(`${server.replace(/^http/, "ws")}/api/lobby/${code}`);
+      socket = new WebSocket(`${server.replace(/^http/, "ws")}/api/lobby`);
       const mine = socket;
       socket.onopen = () => {
         heard = Date.now();
-        socket.send(JSON.stringify({ do: "join", name, token }));
+        socket.send(JSON.stringify({ do: "join", name, token, back, categories }));
         heartbeat = setInterval(() => {
           if (Date.now() - heard > 45000) mine.close();
           else if (mine.readyState === WebSocket.OPEN) mine.send("ping");
@@ -33,8 +23,8 @@ const net = (() => {
         const message = JSON.parse(data);
         if (message.token) { token = message.token; events.token(token); }
         if (message.refused) events.refused(message.refused);
-        if (message.gone) { over = true; events.gone(message.gone); }
-        if (message.state) { tries = 0; events.state(message.state); }
+        if ("gone" in message) { over = true; events.gone(message.gone); }
+        if (message.state) { tries = 0; back = false; events.state(message.state); }
       };
       socket.onclose = () => {
         clearInterval(heartbeat);
@@ -56,8 +46,8 @@ const net = (() => {
 
   function practice(name, categories, events, bots = 4) {
     const Game = JavlaGame;
-    const game = Game.create("BOTS", "me", categories);
-    const me = Game.join(game, name, "me");
+    const game = Game.create("BOTS", categories);
+    const me = Game.join(game, name, null, "me");
     for (const bot of ["Lucky Bot", "Broke Bot", "Loud Bot", "Shady Bot", "Tilted Bot", "Sleepy Bot", "Petty Bot", "Rich Bot", "Smug Bot", "Wild Bot", "Salty Bot", "Dizzy Bot", "Cocky Bot", "Zen Bot"].slice(0, bots)) Game.join(game, bot, null, bot);
     const any = (list) => list[Math.floor(Math.random() * list.length)];
     let clock, thinking;
@@ -114,5 +104,5 @@ const net = (() => {
       leave() { clearTimeout(clock); clearTimeout(thinking); }
     };
   }
-  return { open, live, practice };
+  return { live, practice };
 })();

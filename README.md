@@ -1,13 +1,15 @@
 # Jävla Award Show 2026
 
-A Miami crime-game themed game show for 2 to 15 friends. Everyone joins one lobby, wins or loses points, then spends those points voting on the awards.
+A Miami crime-game themed game show for 2 to 15 friends. Everyone who opens the site lands in the same lobby, wins or loses points, then spends those points voting on the awards.
 
 ## How a show runs
 
-1. The host opens the site, chooses **Start the show**, then **Host a new lobby**, and sends the invite link.
+1. Everyone opens the site, chooses **Start the show** and types a name. The first one in is the host, and can hand that over with **Make host**.
 2. **Prize wheel:** one spin each, one person at a time. The two "?" slices hide the power-ups: clear someone's debt, or steal someone's votes for one award.
 3. **Roulette:** seven rounds. Players can bet into debt, down to a limit.
 4. **Awards:** the host opens an award and everyone spends points on whoever deserves it. Votes pay off the receiver's debt first. Anyone still in debt can't win, so the award goes to the next most voted.
+
+The host can press **Start over** at any time. A show that everyone has left is cleared after ten minutes.
 
 **Try it alone with bots** plays the same game without a server.
 
@@ -18,7 +20,7 @@ A Miami crime-game themed game show for 2 to 15 friends. Everyone joins one lobb
 
 ## Running it
 
-The site and its lobbies run on one Cloudflare Worker (`server/worker.js`), with one Durable Object per lobby.
+The site and its lobbies run on one Cloudflare Worker (`server/worker.js`), with one Durable Object holding the shared lobby.
 
 ```
 npm install
