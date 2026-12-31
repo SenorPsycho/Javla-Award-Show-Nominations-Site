@@ -286,7 +286,7 @@ function busted() {
 // The bigger the prize, the heavier the rain.
 function chipRain(prize) {
   sound.win();
-  sound.chips(Math.min(70, 22 + prize / 22));
+  sound.chips(Math.min(38, 14 + prize / 60));
   const faces = [["#c9233f", "#fff0dc"], ["#7a2bb0", "#fff0dc"], ["#1f8a5b", "#fff0dc"], ["#1a0c24", "#ffcb72"], ["#ffb35c", "#1d0b2e"]].map(([body, trim]) => {
     const face = document.createElement("canvas"); // drawn once, then stamped
     face.width = face.height = 160;
