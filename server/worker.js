@@ -28,6 +28,7 @@ export class Lobby extends DurableObject {
       if (this.game.version !== Game.VERSION) { // saved under older rules: back to the lobby, with everyone still in it
         const { code, host, players, nextId } = this.game;
         this.game = { ...Game.create(code, globalThis.JAVLA_AWARDS), host, players, nextId };
+        for (const p of players) Game.dressUp(this.game, p, p);
       }
       // After a restart, only people with a live connection are really here.
       const here = new Set(ctx.getWebSockets().map((ws) => ws.deserializeAttachment()?.id));
@@ -59,7 +60,7 @@ export class Lobby extends DurableObject {
       const seat = ws.deserializeAttachment();
       if (message?.do === "join") {
         if (seat) return;
-        const player = Game.join(this.game, message.name, message.token, crypto.randomUUID());
+        const player = Game.join(this.game, message.name, message.token, crypto.randomUUID(), message.look);
         ws.serializeAttachment({ id: player.id });
         ws.send(JSON.stringify({ token: player.token }));
       } else if (seat) Game.act(this.game, seat.id, message, now);

@@ -14,11 +14,13 @@ globalThis.JavlaGame = (() => {
     slotMin: 500, // everyone may bet this much on a pull, however deep in debt; more needs the points
     maxDebt: 1000, // how far below zero a roulette bet may take you
     chips: [50, 100, 250, 500],
-    raise: 50 // the least a bid must add to the one before
+    raise: 50, // the least a bid must add to the one before
+    looks: 15 // how many colours, and how many hats, there are to pick from (see characters.js)
   };
-  const TIMES = { welcome: 17000, wheelSpin: 6500, wheelRest: 3500, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, slotsSpin: 5500, slotsRest: 4500, twist: 21500, auction: 25000, lastCall: 8000, sold: 6500, limo: 11600 };
-  const VERSION = 2; // raise this when a change makes a show that is already running unreadable
+  const TIMES = { welcome: 17000, wheelSpin: 6500, wheelRest: 3500, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, slotsSpin: 5500, slotsRest: 4500, twist: 21500, auction: 25000, lastCall: 8000, sold: 6500, limo: 11600, speech: 75000 };
+  const VERSION = 3; // raise this when a change makes a show that is already running unreadable
   const POWERS = ["clear", "steal"];
+  const MOVES = ["raise", "bow", "cry"]; // what a winner can do on stage
   const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
   // What each bet covers and what it pays on top of the stake
   const SPOTS = {
@@ -75,8 +77,17 @@ globalThis.JavlaGame = (() => {
   }
   const nameTaken = (game, name, except) => game.players.some((p) => p !== except && p.name.toLowerCase() === name.toLowerCase());
 
+  // What someone looks like. No two people wear the same colour.
+  const isLook = (n) => Number.isInteger(n) && n >= 0 && n < RULES.looks;
+  const wearing = (game, colour, except) => game.players.some((p) => p !== except && p.colour === colour);
+  function dressUp(game, p, look) {
+    const free = Array.from({ length: RULES.looks }, (_, i) => i).filter((i) => !wearing(game, i, p));
+    p.colour = free.includes(look?.colour) ? look.colour : free[random(free.length)];
+    p.hat = isLook(look?.hat) ? look.hat : random(RULES.looks);
+  }
+
   // Seats a player, or gives a returning one their seat back.
-  function join(game, name, token, newToken) {
+  function join(game, name, token, newToken, look) {
     const known = token && game.players.find((p) => p.token === token);
     if (known) {
       known.online = true;
@@ -91,6 +102,7 @@ globalThis.JavlaGame = (() => {
     if (game.players.length >= RULES.maxPlayers) refuse(`This lobby is full. It holds ${RULES.maxPlayers} people.`);
     if (nameTaken(game, name)) refuse("Someone here already has that name. Pick another.");
     const player = { id: "p" + game.nextId++, token: newToken, name, points: RULES.startPoints, power: null, online: true };
+    dressUp(game, player, look);
     game.players.push(player);
     if (!find(game, game.host)) game.host = player.id; // the first one in runs the show
     if (game.phase === "wheel") game.wheel.order.push(player.id);
@@ -234,7 +246,7 @@ globalThis.JavlaGame = (() => {
     const winner = top && find(game, top.on);
     const debt = winner ? debtOf(winner) : 0;
     if (winner) winner.points += debt;
-    game.categories[index].result = { winner: winner?.name || null, bid: winner ? top.amount : 0, debt, stolen: !!top?.stolen, gift: !!top && !top.stolen && top.payer !== top.on };
+    game.categories[index].result = { winner: winner?.name || null, id: winner?.id || null, bid: winner ? top.amount : 0, debt, stolen: !!top?.stolen, gift: !!top && !top.stolen && top.payer !== top.on };
     if (index + 1 < game.categories.length) return openLot(game, index + 1, now);
     game.phase = "limo";
     game.since = now;
@@ -247,13 +259,18 @@ globalThis.JavlaGame = (() => {
     game.award = { index: 0, opened: false };
     game.timer = null;
   }
+  // Whoever won has the stage for a while, unless they or the host cut it short.
+  function endSpeech(game) {
+    if (game.award.speech) game.award.speech.ends = null;
+    game.timer = null;
+  }
   function settleIfReady(game, now) {
     if (game.phase === "roulette" && !game.roulette.spin && everyoneLocked(game, game.roulette.locked)) spinRoulette(game, now);
     if (game.phase === "slots") runSlots(game, now);
   }
 
   // Runs whatever was due by now.
-  const STEPS = { wheel: startWheel, wheelLands, nextTurn, spinRoulette, rouletteLands, nextRound, slotsLand, nextPull, openSale, hammer, settle, openShow };
+  const STEPS = { wheel: startWheel, wheelLands, nextTurn, spinRoulette, rouletteLands, nextRound, slotsLand, nextPull, openSale, hammer, settle, openShow, endSpeech };
   function tick(game, now) {
     let changed = false;
     while (game.timer && now >= game.timer.at) {
@@ -268,6 +285,7 @@ globalThis.JavlaGame = (() => {
   // ---------- What players can do ----------
   const need = (ok, message) => { if (!ok) refuse(message); };
   const needMachine = (game, me) => need(game.phase === "slots" && !game.slots.closed && !game.slots.locked[me.id], "You've already played this round.");
+  const needStage = (game, me) => need(game.phase === "reveal" && game.award.speech?.ends && game.categories[game.award.index].result.id === me.id, "The stage isn't yours right now.");
   const ACTIONS = {
     start(game, me, _, now) {
       need(game.phase === "lobby", "The show has already started.");
@@ -281,6 +299,12 @@ globalThis.JavlaGame = (() => {
       need(name, "Type a name first.");
       need(!nameTaken(game, name, me), "Someone here already has that name. Pick another.");
       me.name = name;
+    },
+    dress(game, me, { colour, hat }) {
+      need(game.phase === "lobby", "You can only change your look before the show starts.");
+      need(isLook(colour) && isLook(hat), "That isn't a look.");
+      need(!wearing(game, colour, me), "Someone here already has that colour. Pick another.");
+      Object.assign(me, { colour, hat });
     },
     leave(game, me) {
       need(game.phase === "lobby", "You can only leave before the show starts.");
@@ -398,12 +422,31 @@ globalThis.JavlaGame = (() => {
       me.power = null;
       game.news = { power: "steal", n: (game.news?.n || 0) + 1 };
     },
-    openEnvelope(game) {
+    openEnvelope(game, me, _, now) {
       need(game.phase === "reveal" && !game.award.opened, "That envelope is already open.");
       game.award.opened = true;
+      if (!game.categories[game.award.index].result.id) return;
+      game.award.speech = { ends: now + TIMES.speech, line: "", said: 0, move: null, moves: 0 };
+      game.timer = { at: now + TIMES.speech, next: "endSpeech" };
+    },
+    say(game, me, { line }) {
+      needStage(game, me);
+      line = text(line, 140);
+      need(line, "Type something first.");
+      Object.assign(game.award.speech, { line, said: game.award.speech.said + 1 });
+    },
+    move(game, me, { move }) {
+      needStage(game, me);
+      need(MOVES.includes(move), "That isn't a move.");
+      Object.assign(game.award.speech, { move, moves: game.award.speech.moves + 1 });
+    },
+    thanks(game, me) {
+      needStage(game, me);
+      endSpeech(game);
     },
     nextAward(game) {
       need(game.phase === "reveal" && game.award.opened, "Open the envelope first.");
+      game.timer = null;
       if (game.award.index + 1 < game.categories.length) game.award = { index: game.award.index + 1, opened: false };
       else game.phase = "finale";
     },
@@ -441,7 +484,7 @@ globalThis.JavlaGame = (() => {
     const { phase, wheel, roulette, slots, award } = game;
     return {
       now, code: game.code, phase, since: game.since, host: game.host, you: id,
-      players: game.players.map((p) => ({ id: p.id, name: p.name, points: SECRET.has(phase) && p !== me ? shown(p) : p.points, online: p.online, mystery: !OPEN.has(phase) && !!p.power })),
+      players: game.players.map((p) => ({ id: p.id, name: p.name, colour: p.colour, hat: p.hat, points: SECRET.has(phase) && p !== me ? shown(p) : p.points, online: p.online, mystery: !OPEN.has(phase) && !!p.power })),
       power: (OPEN.has(phase) && me?.power) || null, // until the twist, not even its owner knows
       news: game.news || null,
       categories: game.categories.map((c, i) => {
@@ -463,5 +506,5 @@ globalThis.JavlaGame = (() => {
     };
   }
 
-  return { VERSION, RULES, TIMES, RED, SPOTS, SYMBOLS, slotPays, slotLimit, Refused, create, freshAwards, join, setOnline, act, tick, view, debtOf, spendable, sum };
+  return { VERSION, RULES, TIMES, RED, SPOTS, SYMBOLS, slotPays, slotLimit, Refused, create, freshAwards, dressUp, join, setOnline, act, tick, view, debtOf, spendable, sum };
 })();

@@ -370,3 +370,47 @@ test("a surprise stays secret, even from its owner, until the end", () => {
   assert.equal(look(1).power, "steal");
   assert.ok(!JSON.stringify(look(2)).includes("steal"));
 });
+
+test("everyone has a look of their own", () => {
+  const s = lobby(1);
+  Object.assign(s.game.players[0], { colour: 3, hat: 2 });
+  const same = Game.join(s.game, "Same", null, "a", { colour: 3, hat: 2 });
+  assert.notEqual(same.colour, 3, "a taken colour is swapped for a free one");
+  assert.equal(same.hat, 2, "hats can be shared");
+  const odd = Game.join(s.game, "Odd", null, "b", { colour: "red", hat: 99 });
+  assert.ok(odd.colour >= 0 && odd.colour < 15 && odd.hat >= 0 && odd.hat < 15);
+  refused(() => Game.act(s.game, same.id, { do: "dress", colour: 3, hat: 1 }, 0), /already has that colour/);
+  refused(() => Game.act(s.game, same.id, { do: "dress", colour: 1.5, hat: 1 }, 0), /isn't a look/);
+  const free = [0, 1, 2].find((c) => !s.game.players.some((p) => p.colour === c));
+  Game.act(s.game, same.id, { do: "dress", colour: free, hat: 14 }, 0);
+  const seen = Game.view(s.game, s.host, 0).players[1];
+  assert.deepEqual([seen.colour, seen.hat], [free, 14]);
+  const full = lobby(15);
+  assert.equal(new Set(full.game.players.map((p) => p.colour)).size, 15);
+  Game.act(full.game, full.host, { do: "start" }, 0);
+  refused(() => Game.act(full.game, full.host, { do: "dress", colour: 0, hat: 0 }, 0), /before the show/);
+});
+
+test("the winner gets the stage for a speech, and nobody else does", () => {
+  const s = lobby(3);
+  toAuction(s, [500, 500, 500]);
+  bid(s, 1, 1, 100);
+  for (let i = 0; i < 2; i++) { close(s); Game.tick(s.game, (s.now += TIMES.sold)); }
+  Game.tick(s.game, (s.now += TIMES.limo));
+  const say = (i, line) => Game.act(s.game, s.ids[i], { do: "say", line }, s.now);
+  refused(() => say(1, "early"), /isn't yours/);
+  Game.act(s.game, s.host, { do: "openEnvelope" }, s.now);
+  refused(() => say(0, "me!"), /isn't yours/);
+  say(1, "  Thank   you ");
+  Game.act(s.game, s.ids[1], { do: "move", move: "bow" }, s.now);
+  refused(() => Game.act(s.game, s.ids[1], { do: "move", move: "fly" }, s.now), /isn't a move/);
+  const { award, categories } = Game.view(s.game, s.ids[2], s.now);
+  assert.deepEqual([award.speech.line, award.speech.said, award.speech.move, categories[0].result.id], ["Thank you", 1, "bow", s.ids[1]]);
+  say(1, "x".repeat(500));
+  assert.equal(s.game.award.speech.line.length, 140);
+  Game.tick(s.game, (s.now += TIMES.speech));
+  refused(() => say(1, "one more"), /isn't yours/);
+  Game.act(s.game, s.host, { do: "nextAward" }, s.now);
+  Game.act(s.game, s.host, { do: "openEnvelope" }, s.now);
+  assert.equal(s.game.award.speech, undefined, "nobody won it, so nobody speaks");
+});

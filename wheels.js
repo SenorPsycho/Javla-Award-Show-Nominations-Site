@@ -4,7 +4,7 @@ const wheels = (() => {
   const TURN = Math.PI * 2;
   const { RULES, TIMES, RED, SYMBOLS } = JavlaGame;
   const easeOut = (t) => 1 - (1 - t) ** 3.4;
-  function fit(canvas, tall = 1) {
+  function fit(canvas, tall = 1, wide = 200) { // wide: how many units fit across
     const size = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2)) || 300;
     const height = Math.round(size * tall);
     if (canvas.width !== size || canvas.height !== height) Object.assign(canvas, { width: size, height });
@@ -12,7 +12,7 @@ const wheels = (() => {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, size, height);
     g.translate(size / 2, height / 2);
-    g.scale(size / 200, size / 200); // from here on the wheel is 200 units wide
+    g.scale(size / wide, size / wide); // the wheels are 200 units wide
     return g;
   }
   const ring = (g, r, colour, width) => {
@@ -224,6 +224,7 @@ const wheels = (() => {
   }
   const STOPS = [0.5, 0.72, 0.96].map((share) => share * (TIMES.slotsSpin - 500));
   const SHOWOFF = 2600; // how long a winning machine flashes
+  const SLOT = { wide: 290, tall: 240 }; // the machine and the player beside it
   const LEVER = { x: 86, up: -52, down: 44 }; // where the ball travels, in the same units as the drawing
   const box = (g, x, y, w, h, r, fill, line, width = 2) => {
     g.beginPath();
@@ -273,14 +274,15 @@ const wheels = (() => {
 
   // One slot machine. It answers whether it is still moving, so nobody redraws it for nothing.
   // m: reels, last (what the reels showed before), spin, won, screen (the text on its
-  // display), hand (how far down your hand has the lever, or null), aloud (makes sound)
+  // display), who (the player), mood (idle, away), hand (how far down your hand has the lever, or null), aloud (makes sound)
   function slots(canvas, m, now) {
     const { spin } = m;
     const ran = spin ? now - spin.at : Infinity;
     const moving = ran < STOPS[2];
     const party = m.won > 0 && !!spin?.landed && ran < TIMES.slotsSpin + SHOWOFF;
     const step = Math.floor(now / (party ? 90 : 130));
-    const g = fit(canvas, 1.2);
+    const g = fit(canvas, SLOT.tall / SLOT.wide, SLOT.wide);
+    g.translate(-45, 0);
 
     // Cabinet: sides, foot and front
     box(g, -92, 104, 166, 14, 4, "#12061d");
@@ -366,12 +368,24 @@ const wheels = (() => {
       }
       g.restore();
     }
-    lever(g, m.hand ?? leverAt(ran));
+    const pull = m.hand ?? leverAt(ran);
+    lever(g, pull);
+
+    // Whoever is playing stands beside it with a hand on the lever, until the reels are rolling
+    const tall = 160, px = 130, pose = {};
+    const over = !!spin?.landed;
+    if (m.hand !== null || (!spin && m.mood === "in") || ran < 950) pose.l = [(LEVER.x - px) / tall, 0.97 + (LEVER.up + (LEVER.down - LEVER.up) * pull - 114) / tall];
+    else if (!spin) Object.assign(pose, { l: [0.09, 0.42], r: [-0.09, 0.42] }); // sitting it out, arms crossed
+    else if (!over) Object.assign(pose, { l: [-0.05, 0.38], r: [0.05, 0.38] });
+    else if (m.won > 0) pose.cheer = party ? 0.8 + 0.2 * Math.sin(now / 90) : 1;
+    else if (m.won < 0) Object.assign(pose, { sad: true, l: [-0.13, 0.02], r: [0.13, 0.02] });
+    pose.lean = -Math.sin(pull * Math.PI / 2) * 0.1;
+    cast.draw(g, px, 114, tall, m.who, pose, party ? now / 1000 : 0.6);
 
     const done = STOPS.filter((at) => ran >= at).length;
     if (m.aloud && spin && done > (m.done ?? 3)) sound.chip();
     m.done = done;
     return ran < STOPS[2] || party;
   }
-  return { prize, roulette, slots, LEVER, symbol, colourOf };
+  return { prize, roulette, slots, LEVER, SLOT, symbol, colourOf };
 })();

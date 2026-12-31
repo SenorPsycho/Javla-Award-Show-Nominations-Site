@@ -28,6 +28,50 @@ const party = (() => {
   const seat = () => { try { return JSON.parse(localStorage.getItem(SEAT)) || {}; } catch { return {}; } };
   const keepSeat = (value) => { try { localStorage.setItem(SEAT, JSON.stringify(value)); } catch { /* they will just join as new */ } };
 
+  // Pick a colour and a hat, with your character trying them on
+  function picker(box) {
+    const look = { colour: 0, hat: 0 };
+    let taken = [];
+    const doll = el("canvas"), said = el("p", undefined, "look-name");
+    doll.setAttribute("aria-hidden", "true");
+    const group = (label, className) => { const d = el("div", undefined, className); d.setAttribute("role", "group"); d.setAttribute("aria-label", label); return d; };
+    const swatches = group("Colour", "swatches"), hats = group("Hat", "hats");
+    const option = (to, key, i, label) => {
+      const b = el("button");
+      b.type = "button";
+      b.title = label;
+      b.setAttribute("aria-label", label);
+      b.onclick = () => { look[key] = i; paintLook(); };
+      to.append(b);
+      return b;
+    };
+    cast.COLOURS.forEach(({ label, value }, i) => { option(swatches, "colour", i, label).style.background = value; });
+    cast.HATS.forEach((label, i) => option(hats, "hat", i, label).append(cast.hatIcon(el("canvas"), i)));
+    const paintLook = () => {
+      cast.portrait(doll, look, 112, 150);
+      said.textContent = `${cast.COLOURS[look.colour].label}, ${cast.HATS[look.hat].toLowerCase()}`;
+      [...swatches.children].forEach((b, i) => { b.setAttribute("aria-pressed", i === look.colour); b.disabled = taken.includes(i); });
+      [...hats.children].forEach((b, i) => b.setAttribute("aria-pressed", i === look.hat));
+    };
+    box.className = "look";
+    const side = el("div", undefined, "look-side");
+    side.append(swatches, hats);
+    const left = el("div", undefined, "look-doll");
+    left.append(doll, said);
+    box.append(left, side);
+    return {
+      look,
+      set({ colour, hat }, others = []) { Object.assign(look, { colour, hat }); taken = others; paintLook(); },
+      take(others) { taken = others; paintLook(); }
+    };
+  }
+  const joinLook = picker($("joinLook")), newLook = picker($("newLook"));
+  const lookOf = ({ colour, hat }) => ({ colour, hat });
+  {
+    const { look } = seat(), any = () => Math.floor(Math.random() * RULES.looks);
+    joinLook.set(look && cast.COLOURS[look.colour] && cast.HATS[look.hat] ? look : { colour: any(), hat: any() });
+  }
+
   function openForm() {
     show("startBtn", false);
     show("room", false);
@@ -57,7 +101,7 @@ const party = (() => {
   };
   function enter(name, back) {
     link?.leave();
-    link = net.live({ name, back, token: seat().token }, { ...events, token: (token) => keepSeat({ token, name }) });
+    link = net.live({ name, back, look: lookOf(joinLook.look), token: seat().token }, { ...events, token: (token) => keepSeat({ ...seat(), token, name }) });
   }
   const typedName = () => { const ok = $("nameInput").reportValidity(); return ok && $("nameInput").value.trim(); };
 
@@ -70,7 +114,7 @@ const party = (() => {
   $("botsBtn").onclick = () => {
     const name = typedName();
     link?.leave();
-    if (name) link = net.practice(name, events);
+    if (name) link = net.practice(name, lookOf(joinLook.look), events);
   };
   $("inviteBtn").onclick = async () => {
     const address = location.origin + location.pathname;
@@ -82,8 +126,11 @@ const party = (() => {
   function receive(next) {
     early = next.now - Date.now();
     waiting = next;
-    const { name } = next.players.find((p) => p.id === next.you);
-    if (next.code !== "BOTS" && seat().name !== name) keepSeat({ ...seat(), name });
+    const { name, ...mine } = next.players.find((p) => p.id === next.you);
+    const look = lookOf(mine);
+    if (!state && next.phase === "lobby" && look.colour !== joinLook.look.colour) toast(`Someone already has ${cast.COLOURS[joinLook.look.colour].label.toLowerCase()}, so you got ${cast.COLOURS[look.colour].label.toLowerCase()}. You can still change it.`);
+    joinLook.set(look);
+    if (next.code !== "BOTS") keepSeat({ ...seat(), name, look });
     if (!busy) catchUp();
   }
   function catchUp() {
@@ -162,6 +209,7 @@ const party = (() => {
   };
 
   // ---------- Lobby ----------
+  const coloursTaken = () => state.players.filter((p) => p.id !== state.you).map((p) => p.colour);
   function lobby() {
     show("startBtn", false);
     show("joinForm", false);
@@ -171,11 +219,14 @@ const party = (() => {
     show("inviteBtn", !bots);
     $("roomPlayers").replaceChildren(...state.players.map((p) => {
       const li = el("li", undefined, p.online ? "" : "away");
-      li.append(el("span", mark(p), "name"));
+      const doll = cast.portrait(el("canvas"), p, 40, 50);
+      doll.setAttribute("aria-hidden", "true");
+      li.append(doll, el("span", mark(p), "name"));
       if (p.id === state.you) {
-        const b = el("button", "Rename", "link");
+        const b = el("button", "Change look", "link");
         b.onclick = () => {
           $("renameInput").value = p.name;
+          newLook.set(p, coloursTaken());
           $("renameDialog").showModal();
           $("renameInput").select();
         };
@@ -193,6 +244,7 @@ const party = (() => {
       }
       return li;
     }));
+    if ($("renameDialog").open) newLook.take(coloursTaken());
     const here = state.players.filter((p) => p.online).length;
     show("goBtn", hosting());
     $("goBtn").disabled = here < RULES.minPlayers;
@@ -204,11 +256,15 @@ const party = (() => {
     $("nameInput").value = me().name;
     if (state.code !== "BOTS") {
       send("leave");
-      keepSeat({ name: me().name });
+      keepSeat({ name: me().name, look: lookOf(me()) });
     }
     leave();
   };
-  $("renameForm").onsubmit = () => send("rename", { name: $("renameInput").value });
+  $("renameForm").onsubmit = () => {
+    const { name, colour, hat } = me(), typed = $("renameInput").value.trim();
+    if (typed !== name) send("rename", { name: typed });
+    if (newLook.look.colour !== colour || newLook.look.hat !== hat) send("dress", lookOf(newLook.look));
+  };
   $("renameCancelBtn").onclick = () => $("renameDialog").close();
 
   // ---------- Welcome cutscene ----------
@@ -216,7 +272,8 @@ const party = (() => {
   const BEATS = [4.2, 8.4, 12.8];
   function welcome() {
     $("rollCall").replaceChildren(...state.players.map((p, i) => {
-      const li = el("li", p.name);
+      const li = el("li");
+      li.append(cast.portrait(el("canvas"), p, 92, 116), p.name);
       li.style.animationDelay = `${i * 0.16}s`;
       return li;
     }));
@@ -250,7 +307,7 @@ const party = (() => {
     const started = state.since;
     const going = () => scene === "twist" && state?.since === started;
     const clock = () => (now() - started) / 1000 - LIFT;
-    const people = state.players.map((p) => ({ name: p.name, colour: colourOf(p) }));
+    const people = state.players;
     (function frame() {
       if (!going()) return;
       if (!lifted && clock() >= 0) {
@@ -301,6 +358,10 @@ const party = (() => {
       spinning = scene === "wheel" && !!state?.wheel && wheels.prize($("wheelCanvas"), state.wheel, now(), held);
       if (spinning) requestAnimationFrame(frame);
     })();
+    crew.wheel(() => state?.wheel && {
+      order: state.wheel.order.map(player), turn: state.wheel.turn, spin: state.wheel.spin, held, clock: now,
+      prize: state.wheel.spin && RULES.wheel[state.wheel.spin.slice]
+    });
   }
   $("spinBtn").onclick = () => send("spin");
 
@@ -362,12 +423,11 @@ const party = (() => {
     b.onclick = () => { chip = value; roulette(state); };
     $("chips").append(b);
   }
-  // One table for the whole room: your chips are gold, everyone else has a colour of their own.
-  const COLOURS = ["#4fc3f7", "#ff7043", "#81c784", "#ba9bff", "#f48fb1", "#4db6ac", "#dce775", "#ff8a80", "#90a4ae", "#7986cb", "#a1887f", "#aed581", "#e57cd8", "#80deea", "#ffab91"];
-  const colourOf = (p) => (p.id === state.you ? "#ffcb72" : COLOURS[((Number(p.id.slice(1)) || 1) - 1) % COLOURS.length]);
+  // One table for the whole room: everyone's chips are the colour of their suit.
   const pin = (p) => {
     const dot = el("i", [...p.name][0].toUpperCase(), "pin");
-    dot.style.background = colourOf(p);
+    dot.style.background = cast.COLOURS[p.colour].value;
+    if ([0, 6, 8, 9, 12, 14].includes(p.colour)) dot.style.color = "#fff";
     return dot;
   };
   function betClock() {
@@ -412,7 +472,7 @@ const party = (() => {
     if (spin?.landed) {
       const n = spin.number;
       const won = results[state.you];
-      note = `${n} ${n ? wheels.colourOf(n) : ""}. ${won === undefined ? "You sat this one out." : won > 0 ? `You won ${won}.` : won < 0 ? `You lost ${-won}.` : "You broke even."}`;
+      note = `${n}${n ? ` ${wheels.colourOf(n)}` : ""}. ${won === undefined ? "You sat this one out." : won > 0 ? `You won ${won}.` : won < 0 ? `You lost ${-won}.` : "You broke even."}`;
       if (before?.roulette?.spin && !before.roulette.spin.landed && won) (won > 0 ? sound.win : sound.lose)();
     } else if (spin) note = "No more bets.";
     else if (isLocked) {
@@ -429,6 +489,8 @@ const party = (() => {
       rolling = !!r && wheels.roulette($("rouletteCanvas"), r.spin, r.history.at(-1) ?? null, now());
       if (rolling) requestAnimationFrame(frame);
     })();
+    crew.bets(before?.roulette, state.roulette);
+    crew.roulette(() => state?.roulette && { ...state.roulette, players: state.players, you: state.you });
   }
   $("lockBtn").onclick = () => send("lock");
   $("clearBtn").onclick = () => send("clearBets");
@@ -507,7 +569,7 @@ const party = (() => {
       machinesRun = false;
       if (scene !== "slots" || !state?.slots) return;
       for (const m of machines.values()) {
-        if (m.still) continue;
+        if (m.still || !m.who) continue;
         m.still = !wheels.slots(m.canvas, m, now()) && !m.held;
         machinesRun ||= !m.still;
       }
@@ -538,6 +600,8 @@ const party = (() => {
       m.spin = spin;
       m.won = results[p.id] ?? 0;
       const doing = playing(p);
+      m.who = p;
+      m.mood = p.online && !closed && !locked.includes(p.id) ? "in" : "out";
       m.screen = (m.won > 0 ? `WIN ${m.won}` : p.id === you && doing === "Choosing" ? "PLACE YOUR BET" : doing).toUpperCase();
       if (!m.li) continue;
       m.name.textContent = p.name;
@@ -580,7 +644,7 @@ const party = (() => {
   $("lever").onpointermove = (e) => {
     const m = mineNow();
     if (haul?.id !== e.pointerId || !m) return;
-    const travel = ($("slotCanvas").clientWidth / 200) * (wheels.LEVER.down - wheels.LEVER.up);
+    const travel = ($("slotCanvas").clientWidth / wheels.SLOT.wide) * (wheels.LEVER.down - wheels.LEVER.up);
     m.hand = Math.min(1, Math.max(0, haul.from + (e.clientY - haul.y) / travel));
     if (m.hand < 0.85 || haul.done || state?.phase !== "slots") return;
     haul.done = true;
@@ -611,7 +675,7 @@ const party = (() => {
   // ---------- The auction ----------
   // Bids are anonymous: the lobby server only tells the highest bidder that it's them.
   let selling = false, heard = 0;
-  const lot = { prop: "", count: 0, bidAt: -9, soldAt: Infinity, sold: false };
+  const lot = { prop: "", count: 0, bidAt: -9, soldAt: Infinity, sold: false, people: [] };
   const seconds = () => performance.now() / 1000;
   const raises = [...RULES.chips, "All in"].map((step) => {
     const b = el("button", undefined, "raise");
@@ -680,7 +744,7 @@ const party = (() => {
       lot.soldAt = seconds() - (live ? 0 : 9);
       if (live) setTimeout(sound.gavel, 340);
     }
-    Object.assign(lot, { prop, count, sold: !!amount });
+    Object.assign(lot, { prop, count, sold: !!amount, people: state.players });
     if (!selling) (function frame() {
       selling = scene === "auction" && !!state?.award;
       if (!selling) return;
@@ -706,15 +770,23 @@ const party = (() => {
     const clock = () => (now() - started) / 1000;
     if (clock() > limo.SECONDS - 0.5) return;
     limo.play({
-      people: state.players.map((p) => ({ name: p.name, colour: colourOf(p) })), clock,
+      people: state.players, clock,
       going: () => scene === "limo" && state?.since === started, done: () => casino.enter("gala")
     });
   }
 
   // ---------- The award show ----------
   async function reveal(before) {
-    const { index, opened } = state.award;
+    const { index, opened, speech } = state.award;
     const { name, result } = state.categories[index];
+    const key = `${state.since} ${index} ${opened}`;
+    const live = before?.phase === "reveal" && before.award.index === index && !before.award.opened && opened;
+    if (!live) crew.stage(key, false, speech);
+    crew.ceremony(() => state?.phase === "reveal" && {
+      players: state.players, host: player(state.host), speech: state.award.speech, prop: state.categories[state.award.index].prop,
+      out: state.award.opened && !busy, winner: player(state.categories[state.award.index].result.id) || null
+    });
+    speechBar();
     $("catName").textContent = name;
     const last = index + 1 === state.categories.length;
     const button = () => {
@@ -736,15 +808,38 @@ const party = (() => {
       $("verdict").replaceChildren(...lines.map((l) => el("li", l)));
       button();
     };
-    if (before?.phase !== "reveal" || before.award.index !== index || before.award.opened) { paint(winner); return finish(); }
+    if (!live) { if (before?.phase !== "reveal" || before.award.index !== index) paint(winner); return finish(); }
     show("envelopeBtn", false);
     $("verdict").replaceChildren();
     setBusy(true);
     await shootName(winner);
-    if (result.winner) { sound.fanfare(); cash(); } else sound.lose();
+    if (result.winner) { sound.fanfare(); cash(); sound.crowd(crew.ARRIVES + 1); } else sound.lose();
+    crew.stage(key, true, speech);
     finish();
     setBusy(false);
+    speechBar();
   }
+  // The winner has the stage: a line to type, a few moves, and a clock everyone can see
+  function speechBar() {
+    const { speech, index } = state?.award || {};
+    const winner = scene === "stage" && !busy && speech && player(state.categories[index].result.id);
+    show("speechNote", !!winner);
+    const mine = !!winner && !!speech.ends && winner.id === state.you;
+    show("speechForm", mine);
+    if (!winner) return;
+    const left = speech.ends && Math.max(0, Math.ceil((speech.ends - now()) / 1000));
+    const text = !left ? `Give it up for ${winner.id === state.you ? "yourself" : winner.name}.` : mine ? `The stage is yours for ${left}s.` : `${winner.name} has the stage. ${left}s`;
+    if ($("speechNote").textContent !== text) $("speechNote").textContent = text;
+  }
+  setInterval(() => { if (scene === "stage" && state?.award) speechBar(); }, 500);
+  $("speechForm").onsubmit = (e) => {
+    e.preventDefault();
+    const line = $("speechInput").value.trim();
+    if (line) send("say", { line });
+    $("speechInput").value = "";
+  };
+  for (const b of document.querySelectorAll("[data-move]")) b.onclick = () => send("move", { move: b.dataset.move });
+  $("thanksBtn").onclick = () => send("thanks");
   $("envelopeBtn").onclick = () => send(state.award.opened ? "nextAward" : "openEnvelope");
 
   function finale(before) {
@@ -754,6 +849,7 @@ const party = (() => {
       return li;
     }));
     show("againBtn", hosting());
+    crew.finale(() => state?.phase === "finale" && state);
     if (before?.phase === "reveal") { sound.fanfare(); cash(); }
   }
   $("againBtn").onclick = () => send("again");
