@@ -190,6 +190,7 @@ const sound = (() => {
 
   // ---------- Effects ----------
   let ticked = 0;
+  let chopping = null;
   // The very first click may land before the audio is running; its sound is queued and plays as it starts.
   const effect = (play) => () => { if (audio && on.effects) play(effects, audio.currentTime + 0.005); };
 
@@ -267,6 +268,20 @@ const sound = (() => {
     lose: effect((out, t) => [311, 262, 208].forEach((freq, i) => tone(out, t + i * 0.16, { freq, to: freq * 0.94, length: 0.32, volume: 0.2, cutoff: 1100 }))),
     gavel: effect((out, t) => { for (const w of [0, 0.22]) { tone(out, t + w, { freq: 190, to: 70, length: 0.14, volume: 0.6, type: "triangle", attack: 0.002 }); noise(out, t + w, { length: 0.06, volume: 0.4, type: "bandpass", from: 1400, to: 700, q: 1 }); } }),
     power: effect((out, t) => { for (let i = 0; i < 9; i++) tone(out, t + i * 0.045, { freq: 330 * 1.19 ** i, length: 0.2, volume: 0.1, type: "square", cutoff: 3500 }); }),
+    // Rotor blades: low, soft thumps. chopper(0) fades them out.
+    chopper: (seconds) => effect((out, t) => {
+      chopping?.gain.setTargetAtTime(0.0001, t, 0.15);
+      chopping = null;
+      if (!seconds) return;
+      chopping = audio.createGain();
+      chopping.gain.setValueAtTime(0.0001, t);
+      chopping.gain.exponentialRampToValueAtTime(0.8, t + 0.7);
+      chopping.connect(out);
+      for (let at = 0; at < seconds; at += 0.095) {
+        noise(chopping, t + at, { length: 0.08, volume: 0.32, type: "lowpass", from: 520, to: 120 });
+        tone(chopping, t + at, { freq: 82, to: 48, length: 0.08, volume: 0.3, type: "sine", attack: 0.008 });
+      }
+    })(),
     engine: (seconds) => effect((out, t) => {
       for (const detune of [-9, 9]) tone(out, t + 0.25, { freq: 48, to: 210, length: seconds + 0.3, volume: 0.3, cutoff: 700, q: 3, attack: 0.5, detune });
     })(),

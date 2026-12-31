@@ -15,7 +15,7 @@ globalThis.JavlaGame = (() => {
     maxDebt: 1000, // how far below zero a roulette bet may take you
     chips: [50, 100, 250, 500]
   };
-  const TIMES = { welcome: 17000, wheelSpin: 6500, wheelRest: 3500, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, slotsSpin: 5500, slotsRest: 4500, twist: 13000, auction: 30000, lastCall: 10000 };
+  const TIMES = { welcome: 17000, wheelSpin: 6500, wheelRest: 3500, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, slotsSpin: 5500, slotsRest: 4500, twist: 21500, auction: 30000, lastCall: 10000 };
   const POWERS = ["clear", "steal"];
   const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
   // What each bet covers and what it pays on top of the stake
@@ -380,9 +380,9 @@ globalThis.JavlaGame = (() => {
       me.power = null;
       game.news = { by: me.name, power: "clear", on: target.name, n: (game.news?.n || 0) + 1 };
     },
-    steal(game, me, { id }) {
+    steal(game, me, { id }, now) {
       need(me.power === "steal", "You don't have that power-up.");
-      need(game.phase === "sold", "You can steal once the bidding closes.");
+      need(["auction", "sold"].includes(game.phase), "You can steal while an award is up for auction.");
       const target = find(game, id);
       const { totals, bids, reached } = game.award;
       need(target && target !== me && totals[id] > 0, "They have no bid to steal.");
@@ -393,6 +393,7 @@ globalThis.JavlaGame = (() => {
       totals[me.id] = (totals[me.id] || 0) + totals[id];
       totals[id] = 0;
       reached[me.id] = ++game.award.count;
+      if (game.phase === "auction") game.timer.at = Math.max(game.timer.at, now + TIMES.lastCall); // time to answer it
       me.power = null;
       game.news = { by: me.name, power: "steal", on: target.name, n: (game.news?.n || 0) + 1 };
     },
