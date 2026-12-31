@@ -1,8 +1,8 @@
-// Draws the prize wheel and the roulette wheel. Where they stop comes from the game;
+// Draws the prize wheel, the roulette wheel and the slot machine. Where they stop comes from the game;
 // everything here only depends on the time, so every screen shows the same spin.
 const wheels = (() => {
   const TURN = Math.PI * 2;
-  const { RULES, TIMES, RED } = JavlaGame;
+  const { RULES, TIMES, RED, SYMBOLS } = JavlaGame;
   const easeOut = (t) => 1 - (1 - t) ** 3.4;
   function fit(canvas) {
     const size = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2)) || 300;
@@ -172,5 +172,98 @@ const wheels = (() => {
     g.restore();
     return moving;
   }
-  return { prize, roulette, colourOf };
+
+  // ---------- Slot machine ----------
+  const STRIP = [0, 3, 1, 4, 2, 0, 1, 2]; // what flies past on a reel
+  function symbol(g, i) { // about 40 units wide, around 0,0
+    const { name } = SYMBOLS[i];
+    const word = (text, size, fill) => {
+      g.font = `${size}px Anton, Impact, sans-serif`;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillStyle = fill;
+      g.fillText(text, 0, 2);
+    };
+    if (name === "seven") word("7", 44, "#c9233f");
+    else if (name === "cash") word("$", 42, "#1f7a52");
+    else if (name === "bar") {
+      g.fillStyle = "#1d0b2e";
+      g.fillRect(-22, -12, 44, 24);
+      word("BAR", 19, "#ffcb72");
+    } else if (name === "star") {
+      g.beginPath();
+      for (let k = 0; k < 10; k++) g.lineTo(Math.sin((k * TURN) / 10) * (k % 2 ? 8.5 : 21), -Math.cos((k * TURN) / 10) * (k % 2 ? 8.5 : 21));
+      g.closePath();
+      g.fillStyle = "#ff9d2e";
+      g.fill();
+    } else {
+      g.lineCap = "round";
+      g.strokeStyle = "#7a2bb0";
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(-3, 21);
+      g.quadraticCurveTo(-3, 4, 2, -8);
+      g.stroke();
+      g.lineWidth = 4.5;
+      for (const [cx, cy, x, y] of [[-10, -20, -20, -4], [14, -20, 22, -3], [-8, -24, -13, -20], [12, -25, 18, -18], [0, -12, -9, 5], [8, -10, 13, 6]]) {
+        g.beginPath();
+        g.moveTo(2, -9);
+        g.quadraticCurveTo(cx, cy, x, y);
+        g.stroke();
+      }
+    }
+  }
+  const STOPS = [0.5, 0.72, 0.96].map((share) => share * (TIMES.slotsSpin - 500));
+  let stopped = 3;
+  function slots(canvas, reels, spin, now) {
+    const ran = spin ? now - spin.at : Infinity;
+    const g = fit(canvas);
+    g.beginPath();
+    g.roundRect(-98, -72, 196, 144, 14);
+    g.fillStyle = "#c21d63";
+    g.fill();
+    g.lineWidth = 3;
+    g.strokeStyle = "#ffcb72";
+    g.stroke();
+    const moving = ran < STOPS[2];
+    for (let i = 0; i < 26; i++) { // lights along the top and bottom
+      g.beginPath();
+      g.arc(-85 + (i % 13) * 14.2, i < 13 ? -62 : 62, 2.6, 0, TURN);
+      g.fillStyle = (i + (moving ? Math.floor(now / 110) : 0)) % 2 ? "#fff0dc" : "#ffcb72";
+      g.fill();
+    }
+    for (let r = 0; r < 3; r++) {
+      g.save();
+      g.beginPath();
+      g.roundRect(-88 + r * 60, -50, 56, 100, 5);
+      g.fillStyle = "#fff0dc";
+      g.fill();
+      g.clip();
+      g.translate(-60 + r * 60, 0);
+      const left = Math.max(0, STOPS[r] - ran) / 1000;
+      const travel = spin ? left * 11 + Math.max(0, left - 0.4) * 5 : 0; // symbols still to pass
+      const near = Math.round(travel);
+      for (let k = near - 2; k <= near + 2; k++) {
+        g.save();
+        g.translate(0, (travel - k) * 54);
+        symbol(g, k === 0 ? reels[r] : STRIP[(((k + r * 3) % 8) + 8) % 8]);
+        g.restore();
+      }
+      const shade = g.createLinearGradient(0, -50, 0, 50);
+      for (const [at, a] of [[0, 0.75], [0.3, 0], [0.7, 0], [1, 0.75]]) shade.addColorStop(at, `rgba(29, 11, 46, ${a})`);
+      g.fillStyle = shade;
+      g.fillRect(-30, -50, 60, 100);
+      g.restore();
+    }
+    g.lineWidth = 1.5;
+    g.strokeStyle = "#ffffffb0";
+    g.beginPath();
+    for (const y of [-27, 27]) { g.moveTo(-90, y); g.lineTo(90, y); }
+    g.stroke();
+    const done = STOPS.filter((at) => ran >= at).length;
+    if (spin && done > stopped) sound.chip();
+    stopped = done;
+    return moving;
+  }
+  return { prize, roulette, slots, symbol, colourOf };
 })();

@@ -77,20 +77,31 @@ const net = (() => {
           }
           return act(p, { do: "lock" });
         },
-        vote() {
-          const p = others.find((x) => !game.award.votes[x.id]);
+        slots() {
+          const p = !game.slots.spin && others.find((x) => !game.slots.locked[x.id]);
           if (!p) return false;
-          if (p.power === "clear" && Game.debtOf(p)) act(p, { do: "clearDebt", id: p.id });
-          const amount = Math.floor((Game.spendable(p) * Math.random()) / 10) * 5;
-          return act(p, { do: "vote", votes: amount ? { [any(game.players).id]: amount } : {} });
+          const amount = any([0, ...Game.RULES.chips]);
+          if (amount) act(p, { do: "stake", amount });
+          return act(p, { do: "pull" });
         },
-        count() {
+        auction() {
+          const { totals, bids } = game.award;
+          const p = any(others);
+          if (p.power === "clear" && Game.debtOf(p)) return act(p, { do: "clearDebt", id: p.id });
+          const amount = any(Game.RULES.chips);
+          const spent = Game.sum(bids[p.id]);
+          const top = Math.max(0, ...Object.values(totals));
+          if (Math.random() < 0.4 || spent + amount > (spent + Game.spendable(p)) * 0.6 || totals[p.id] === top && top) return false;
+          return act(p, { do: "bid", on: Math.random() < 0.85 ? p.id : any(game.players).id, amount });
+        },
+        sold() {
           const thief = others.find((x) => x.power === "steal");
           const target = thief && game.players.find((x) => x !== thief && game.award.totals[x.id] > 0);
           return target && Math.random() < 0.3 && act(thief, { do: "steal", id: target.id });
         }
       }[game.phase]?.();
       if (moved) changed();
+      else if (game.phase === "auction") thinking = setTimeout(think, 900);
     }
     queueMicrotask(changed);
     return {
