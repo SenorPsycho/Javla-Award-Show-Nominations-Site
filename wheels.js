@@ -113,7 +113,7 @@ const wheels = (() => {
     let t = 1;
     if (spin) t = Math.min(1, Math.max(0, (now - spin.at) / (TIMES.rouletteSpin - 700)));
     const moving = t < 1;
-    const turn = spin ? easeOut(t) * TURN * 1.6 : 0;
+    const turn = number === null ? 0 : easeOut(t) * TURN * 1.6; // it stays where the last spin left it
     const g = fit(canvas);
     ring(g, 99, "#5a2f22");
     ring(g, 96, "#ffcb72", 1.5);
@@ -174,6 +174,11 @@ const wheels = (() => {
       g.stroke();
     }
     g.restore();
+    if (!moving && number !== null) { // the winning number, upright in the middle
+      ring(g, 31, FILL[colourOf(number)]);
+      ring(g, 31, "#ffcb72", 2.5);
+      say(g, number, 0, 2, 34, "#fff0dc");
+    }
     return moving;
   }
 
