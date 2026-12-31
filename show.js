@@ -10,12 +10,12 @@ function el(tag, text, className) {
 }
 
 // ---------- Scenes ----------
-const SCENES = ["opening", "welcome", "wheel", "roulette", "slots", "twist", "board", "auction", "stage", "finale"];
+const SCENES = ["opening", "welcome", "wheel", "roulette", "slots", "twist", "auction", "limo", "stage", "finale"];
 let scene = "opening";
 function go(next) {
   const changed = scene !== next;
   scene = next;
-  if (next !== "twist") casino.enter(["board", "auction", "stage", "finale"].includes(next) ? "auction" : "casino");
+  if (next !== "twist" && next !== "limo") casino.enter({ auction: "auction", stage: "gala", finale: "gala" }[next] || "casino");
   for (const s of SCENES) $(s).hidden = s !== next;
   document.body.classList.toggle("in-casino", next !== "opening");
   document.body.classList.toggle("playing", next !== "opening" && next !== "welcome");
@@ -23,21 +23,13 @@ function go(next) {
   $(next).querySelector("[tabindex='-1']")?.focus({ preventScroll: true });
   scrollTo(0, 0);
 }
-// While a car or a gun is on screen, updates from the lobby wait their turn (see party.js).
+// While a car or a name being shot is on screen, updates from the lobby wait their turn (see party.js).
 let busy = false;
 function setBusy(on) {
   busy = on;
   document.body.classList.toggle("busy", on);
   if (!on) queueMicrotask(() => { if (!busy) party.catchUp(); });
 }
-function shoot(tile, x, y) {
-  const hole = el("span", undefined, "hole");
-  hole.style.left = `${x}px`;
-  hole.style.top = `${y}px`;
-  tile.append(hole);
-  sound.shot();
-}
-
 // ---------- The steel sign ----------
 // The winner's name in bullet holes. The name is drawn small on a hidden canvas,
 // and every pixel of it becomes one hole in the steel sign.

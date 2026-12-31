@@ -190,7 +190,7 @@ const sound = (() => {
 
   // ---------- Effects ----------
   let ticked = 0;
-  let chopping = null;
+  let chopping = null, cheering = null;
   // The very first click may land before the audio is running; its sound is queued and plays as it starts.
   const effect = (play) => () => { if (audio && on.effects) play(effects, audio.currentTime + 0.005); };
 
@@ -280,6 +280,25 @@ const sound = (() => {
       for (let at = 0; at < seconds; at += 0.095) {
         noise(chopping, t + at, { length: 0.08, volume: 0.32, type: "lowpass", from: 520, to: 120 });
         tone(chopping, t + at, { freq: 82, to: 48, length: 0.08, volume: 0.3, type: "sine", attack: 0.008 });
+      }
+    })(),
+    // Tyres easing to a stop: low and soft
+    brake: effect((out, t) => {
+      noise(out, t, { length: 0.7, volume: 0.35, type: "bandpass", from: 700, to: 420, q: 5 });
+      tone(out, t, { freq: 90, to: 50, length: 0.7, volume: 0.25, type: "sine", attack: 0.05 });
+    }),
+    // The red carpet crowd, starting after a wait. crowd(0) fades it out.
+    crowd: (seconds, wait = 0) => effect((out, t) => {
+      cheering?.gain.setTargetAtTime(0.0001, t, 0.3);
+      cheering = null;
+      if (!(seconds > wait)) return;
+      cheering = audio.createGain();
+      cheering.gain.setValueAtTime(0.0001, t + wait);
+      cheering.gain.exponentialRampToValueAtTime(0.7, t + wait + 1.2);
+      cheering.connect(out);
+      for (let at = wait; at < seconds; at += 0.16) {
+        noise(cheering, t + at, { length: 0.4, volume: 0.1 + Math.random() * 0.06, type: "bandpass", from: 500 + Math.random() * 500, to: 600, q: 0.7 });
+        if (Math.random() < 0.6) noise(cheering, t + at, { length: 0.02, volume: 0.12, type: "lowpass", from: 1800, to: 900 }); // a camera
       }
     })(),
     engine: (seconds) => effect((out, t) => {

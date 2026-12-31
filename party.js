@@ -4,8 +4,6 @@ const party = (() => {
   const SEAT = "javla-seat";
   let link = null, state = null, waiting = null, early = 0;
   let chip = RULES.chips[1];
-  let raise = RULES.chips[1];
-
 
   const now = () => Date.now() + early; // the lobby server's clock
   const signed = (n) => (n < 0 ? "\u2212" : "") + Math.abs(n);
@@ -94,9 +92,8 @@ const party = (() => {
     state = waiting;
     waiting = null;
     if (before && state.news && state.news.n !== before.news?.n) {
-      const { by, on, power } = state.news;
-      const whose = by === on ? "their own" : `${on}'s`;
-      toast(power === "clear" ? `${by} cleared ${whose} debt.` : `${by} stole ${on}'s bid!`);
+      const { on, power } = state.news;
+      toast(power === "clear" ? `Somebody wiped out ${on}'s debt.` : "Somebody just stole the top bid!");
       sound.power();
     }
     if (before?.phase === "lobby" && state.phase === "welcome") {
@@ -104,29 +101,16 @@ const party = (() => {
       const arrive = () => { draw(before); setBusy(false); };
       return driftTo(() => casino.crash(arrive), true);
     }
-    if (before?.phase === "board" && state.phase === "auction" && scene === "board") return driveTo(state.award.index, before);
     draw(before);
   }
-  // Everyone sees the chosen target get shot before the car takes them to the auction.
-  async function driveTo(index, before) {
-    setBusy(true);
-    const tile = document.querySelectorAll(".tile")[index];
-    tile.classList.add("lit");
-    const { width, height } = tile.getBoundingClientRect();
-    for (const [x, y] of [[0.2, 0.3], [0.78, 0.28], [0.7, 0.75]]) {
-      shoot(tile, width * x, height * y);
-      await wait(140);
-    }
-    await wait(300);
-    driftTo(() => draw(before));
-  }
-
   const SCENE_OF = { lobby: "opening", sold: "auction", reveal: "stage" };
   function draw(before) {
     go(SCENE_OF[state.phase] || state.phase);
     header();
     scores();
-    ({ lobby, welcome, wheel, roulette, slots, twist, board, auction, sold: auction, reveal, finale })[state.phase](before);
+    for (const b of document.querySelectorAll(".take-host")) b.hidden = !!player(state.host)?.online;
+    for (const b of document.querySelectorAll(".restart")) b.hidden = !hosting();
+    ({ lobby, welcome, wheel, roulette, slots, twist, auction, sold: auction, limo: ride, reveal, finale })[state.phase](before);
   }
   function header() {
     $("progress").textContent = !state ? "" : state.code === "BOTS" ? "Practice with bots" : `${state.players.filter((p) => p.online).length} here`;
@@ -135,7 +119,7 @@ const party = (() => {
   // ---------- Points and power-ups ----------
   function scores() {
     const { phase } = state;
-    show("scores", !["lobby", "welcome", "twist", "finale"].includes(phase));
+    show("scores", ["wheel", "roulette", "slots"].includes(phase));
     const status = (p) => {
       if (!p.online) return "offline";
       if (phase === "wheel" && state.wheel.order[state.wheel.turn] === p.id) return "spinning";
@@ -158,21 +142,15 @@ const party = (() => {
       li.append(name, el("span", status(p), "doing"), el("b", signed(p.points), "points"));
       return li;
     }));
-    const { power } = state;
-    const secret = !power && me().mystery;
-    show("powerCard", power || secret);
-    $("powerName").textContent = secret ? "You have a surprise." : power === "clear" ? "Clear debt." : "Steal a bid.";
-    $("powerText").textContent = secret ? "It'll be revealed at the end." : power === "clear" ? "Wipe out one person's debt, or your own." : "During an auction, take someone's whole bid as your own.";
-    show("powerBtn", power === "clear");
-    $("powerBtn").disabled = !state.players.some(debtOf) || phase === "reveal";
-    show("takeHostBtn", !player(state.host)?.online);
-    show("restartBtn", hosting());
+    show("powerCard", me().mystery);
   }
-  $("takeHostBtn").onclick = $("lobbyHostBtn").onclick = () => send("takeHost");
-  $("restartBtn").onclick = () => $("restartDialog").showModal();
+  $("lobbyHostBtn").onclick = () => send("takeHost");
+  for (const b of document.querySelectorAll(".take-host")) b.onclick = () => send("takeHost");
+  for (const b of document.querySelectorAll(".restart")) b.onclick = () => $("restartDialog").showModal();
   $("restartForm").onsubmit = () => send("again");
   $("keepBtn").onclick = () => $("restartDialog").close();
   $("powerBtn").onclick = () => {
+    if (state.power === "steal") return send("steal");
     $("debtors").replaceChildren(...state.players.filter(debtOf).map((p) => {
       const li = el("li", mark(p));
       const b = el("button", `Clear ${debtOf(p)}`, "small");
@@ -266,7 +244,7 @@ const party = (() => {
   const TWISTS = [0, LIFT + extraction.SECONDS, LIFT + extraction.SECONDS + 4];
   function twist() {
     const { power } = state;
-    $("twistPower").textContent = !power ? "" : power === "clear" ? "And your surprise: you can clear one person's debt, or your own." : "And your surprise: you can steal someone's whole bid, once.";
+    $("twistPower").textContent = !power ? "" : power === "clear" ? "And your surprise: you can clear one person's debt, or your own." : "And your surprise: you can steal the top bid, once. They still pay for it.";
     const beats = [...document.querySelectorAll("#twist .beat")];
     let playing = -1, lifted = calm.matches;
     const started = state.since;
@@ -630,122 +608,136 @@ const party = (() => {
   $("clearStakeBtn").onclick = () => send("clearStake");
   $("closeSlotsBtn").onclick = () => send("closeSlots");
 
-  // ---------- Board ----------
-  const columns = () => (innerWidth < 720 ? 2 : Math.min(5, state.categories.length));
-  function board() {
-    const left = state.categories.filter((c) => !c.result).length;
-    $("boardTitle").textContent = hosting() ? "Shoot an award to start the bidding" : `${hostName()} is picking the next award`;
-    $("tiles").style.setProperty("--cols", columns());
-    $("tiles").replaceChildren(...state.categories.map((c, i) => {
-      const li = el("li");
-      const b = el("button", undefined, "tile" + (c.result ? " done" : ""));
-      b.type = "button";
-      if (c.result) b.append(el("span", c.name), el("b", c.result.winner || "Nobody"));
-      else {
-        b.append(el("span", i + 1, "num"));
-        b.setAttribute("aria-label", `Award ${i + 1}`);
-      }
-      b.disabled = !!c.result || !hosting();
-      b.onclick = () => send("pick", { index: i });
-      li.append(b);
-      return li;
-    }));
-    show("randomBtn", hosting() && left > 1);
-  }
-  $("randomBtn").onclick = () => send("pick", { index: "random" });
-
   // ---------- The auction ----------
-  let rows = new Map(), timing = false, heard = 0;
-  for (const value of [...RULES.chips, "All"]) {
-    const b = el("button", value, "chip");
+  // Bids are anonymous: the lobby server only tells the highest bidder that it's them.
+  let selling = false, heard = 0;
+  const lot = { prop: "", count: 0, bidAt: -9, soldAt: Infinity, sold: false };
+  const seconds = () => performance.now() / 1000;
+  const raises = [...RULES.chips, "All in"].map((step) => {
+    const b = el("button", undefined, "raise");
     b.type = "button";
-    b.onclick = () => { raise = value; auction(state); };
-    $("bidChips").append(b);
-  }
-  const raiseNow = () => (raise === "All" ? spendable(me()) : raise);
-  // Rows stay in place while bids fly in, so nobody's tap lands on the wrong person.
-  function bidRow(p) {
-    const li = el("li", undefined, "result");
-    const who = el("span", mark(p), "who"), owes = el("small"), total = el("b"), bid = el("button", "", "small"), take = el("button", "Steal", "small");
-    who.append(owes);
-    bid.onclick = () => send("bid", { on: p.id, amount: raiseNow() });
-    take.setAttribute("aria-label", `Steal the bid on ${p.name}`);
-    take.onclick = () => send("steal", { id: p.id });
-    li.append(who, total, bid, take);
-    return { li, owes, total, bid, take };
-  }
+    b.append(el("b"), el("small", typeof step === "number" ? `+${step}` : step));
+    b.onclick = () => send("bid", { on: $("bidFor").value, amount: +b.dataset.amount });
+    $("raises").append(b);
+    return { b, step };
+  });
+  $("bidFor").onchange = () => auction(state);
+
   function auction(before) {
-    const { index, totals, last } = state.award;
-    const { name, description } = state.categories[index];
+    const { index, amount, count, mine, paying } = state.award;
+    const { name, description, prop } = state.categories[index];
     const open = state.phase === "auction";
-    const have = spendable(me());
+    const same = before?.award?.index === index;
+    const have = spendable(me()) + paying; // what is in the top bid can go into a higher one
+    const debt = debtOf(me());
+    $("lotCount").textContent = `Lot ${index + 1} of ${state.categories.length}`;
     $("lotName").textContent = name;
     $("lotDesc").textContent = description;
-    const order = [me(), ...state.players.filter((p) => p !== me())];
-    const ids = order.map((p) => p.id).join();
-    if ($("bids").dataset.ids !== ids) {
-      rows = new Map(order.map((p) => [p.id, bidRow(p)]));
-      $("bids").replaceChildren(...[...rows.values()].map((r) => r.li));
-      $("bids").dataset.ids = ids;
+
+    const people = [me(), ...state.players.filter((p) => p !== me())];
+    const options = people.map((p) => `${p.id === state.you ? "myself" : p.name}${debtOf(p) ? ` (owes ${debtOf(p)})` : ""}`);
+    if ($("bidFor").dataset.options !== options.join("\n")) {
+      const chosen = $("bidFor").value;
+      $("bidFor").replaceChildren(...people.map((p, i) => { const o = el("option", options[i]); o.value = p.id; return o; }));
+      $("bidFor").value = player(chosen) ? chosen : state.you;
+      $("bidFor").dataset.options = options.join("\n");
     }
-    const top = Math.max(0, ...Object.values(totals));
-    for (const p of order) {
-      const r = rows.get(p.id), total = totals[p.id] || 0, debt = debtOf(p);
-      r.li.style.setProperty("--share", top ? total / top : 0);
-      r.li.classList.toggle("lead", !!top && total === top);
-      r.owes.textContent = !debt ? "" : total >= debt ? `${debt} debt covered` : `needs ${debt - total} more to clear debt`;
-      r.total.textContent = total || "";
-      r.bid.hidden = !open || !have;
-      r.bid.disabled = raiseNow() > have;
-      r.bid.textContent = `Bid ${raiseNow()}`;
-      r.bid.setAttribute("aria-label", `Bid ${raiseNow()} for ${p.name}`);
-      r.take.hidden = state.power !== "steal" || p.id === state.you || !total;
+    if (!same) $("bidFor").value = state.you;
+    const target = player($("bidFor").value);
+    const leading = mine === target.id;
+    for (const { b, step } of raises) {
+      const total = step === "All in" ? have : amount + step;
+      b.dataset.amount = total;
+      b.firstChild.textContent = total;
+      b.setAttribute("aria-label", `Bid ${total}`);
+      b.disabled = !open || leading || total > have || total < amount + RULES.raise || total < debtOf(target);
     }
-    for (const b of $("bidChips").children) b.setAttribute("aria-pressed", String(b.textContent === String(raise)));
-    show("bidChips", open && have);
+    const canBid = have >= RULES.raise; // stays in place between lots, so nothing jumps
+    show("raises", canBid);
+    show("bidForField", canBid && state.players.length > 1);
+
+    $("priceLabel").textContent = open ? (amount ? "Highest bid" : "Bids start at") : amount ? "Sold for" : "No sale";
+    $("price").textContent = amount || (open ? RULES.raise : "\u2013");
+    const forWhom = mine && mine !== state.you ? ` for ${player(mine)?.name}` : "";
+    $("lotNote").textContent = open ? (!amount ? "No bids yet. Who wants it?" : `Somebody in this room has it. Do I hear ${amount + RULES.raise}?`)
+      : !amount ? "No takers. This one goes to nobody." : "Sold to somebody in this room. You'll see who at the award show.";
+    $("purse").textContent = mine ? (open ? `You're the highest bidder${forWhom}. Nobody else knows.` : `You got it${forWhom}. Keep a straight face.`)
+      : !open ? "" : debt ? "You're in debt, so you can't bid. Someone else can win it for you."
+      : have < RULES.raise ? "You have nothing left to bid."
+      : debtOf(target) ? `${target.name} owes ${debtOf(target)}, so the bid has to cover that too.` : `You have ${have}. Only you can see this.`;
+    $("purse").classList.toggle("leading", !!mine);
+
+    const { power } = state;
+    show("powerBtn", power);
+    $("powerBtn").textContent = power === "steal" ? "Steal the top bid" : "Clear someone's debt";
+    $("powerBtn").disabled = power === "steal" ? !amount || !!mine || amount < debt : !state.players.some(debtOf);
     show("closeAuctionBtn", open && hosting());
-    show("decideBtn", !open && hosting());
-    $("lotNote").textContent = open ? (last ? `${last.by} put ${last.amount} on ${last.on === last.by ? "themselves" : last.on}.` : "Who opens the bidding?")
-      : !top ? "Nobody made a bid." : hosting() ? "Give people a moment to use a surprise." : `${hostName()} reveals who gets it.`;
-    $("purse").textContent = !open ? "" : have ? `You have ${have} to bid.` : debtOf(me()) ? "You're in debt, so you can't bid. Someone else can bid for you." : "You have nothing left to bid.";
-    if (last && before?.award?.index === index && last.n !== before.award.last?.n) sound.chip();
-    if (before?.phase === "auction" && !open) sound.gavel();
-    if (!timing) (function frame() {
-      timing = scene === "auction" && !!state?.award;
-      if (!timing) return;
-      const left = state.award.ends && Math.max(0, Math.ceil((state.award.ends - now()) / 1000));
-      $("clock").textContent = !state.award.ends ? "Sold!" : left > 6 ? left : left > 3 ? "Going once" : "Going twice";
-      $("clock").classList.toggle("hurry", !!state.award.ends && left <= 6);
+
+    if (!same) Object.assign(lot, { bidAt: -9, soldAt: Infinity });
+    if (same && count > before.award.count) { lot.bidAt = seconds(); sound.chip(); }
+    if (!open && lot.soldAt === Infinity) {
+      const live = before?.phase === "auction";
+      lot.soldAt = seconds() - (live ? 0 : 9);
+      if (live) setTimeout(sound.gavel, 340);
+    }
+    Object.assign(lot, { prop, count, sold: !!amount });
+    if (!selling) (function frame() {
+      selling = scene === "auction" && !!state?.award;
+      if (!selling) return;
+      const { ends } = state.award;
+      const left = ends && Math.max(0, Math.ceil((ends - now()) / 1000));
+      const text = !ends ? (state.award.amount ? "Sold!" : "") : left > 6 ? `${left}s` : left > 3 ? "Going once\u2026" : "Going twice\u2026";
+      if ($("clock").textContent !== text) $("clock").textContent = text;
+      $("clock").classList.toggle("hurry", !!ends && left <= 6);
       if (left !== heard && left && left <= 6) sound.tick();
       heard = left;
+      saleroom.draw($("lotCanvas"), lot, calm.matches ? Math.floor(seconds() * 2) / 2 : seconds());
       requestAnimationFrame(frame);
     })();
   }
   $("closeAuctionBtn").onclick = () => send("closeAuction");
-  $("decideBtn").onclick = () => send("decide");
 
-  // ---------- The winner ----------
+  // ---------- The limo to the award show ----------
+  let riding = null;
+  function ride() {
+    const started = state.since;
+    if (riding === started || calm.matches) return;
+    riding = started;
+    const clock = () => (now() - started) / 1000;
+    if (clock() > limo.SECONDS - 0.5) return;
+    limo.play({
+      people: state.players.map((p) => ({ name: p.name, colour: colourOf(p) })), clock,
+      going: () => scene === "limo" && state?.since === started, done: () => casino.enter("gala")
+    });
+  }
+
+  // ---------- The award show ----------
   async function reveal(before) {
-    const { index } = state.award;
+    const { index, opened } = state.award;
     const { name, result } = state.categories[index];
-    const winner = result.winner || "Nobody";
     $("catName").textContent = name;
+    const last = index + 1 === state.categories.length;
+    const button = () => {
+      show("envelopeBtn", hosting());
+      $("envelopeBtn").textContent = !opened ? "Open the envelope" : last ? "Show all the winners" : "Next award";
+    };
+    if (!opened) {
+      paint("");
+      show("passed", false);
+      $("verdict").replaceChildren(el("li", hosting() ? "And the award goes to\u2026" : `And the award goes to\u2026 ${hostName()} has the envelope.`));
+      return button();
+    }
+    const winner = result.winner || "Nobody";
     const finish = () => {
-
       $("passed").textContent = result.winner ? "Mission passed" : "Mission failed";
       show("passed", true);
-      const lines = result.ranking.filter((r) => r.debt && (r.left || r.name === result.winner))
-        .map((r) => r.left ? `${r.name} had ${r.bid} but still owes ${r.left}, so they can't win.` : `That also clears ${r.name}'s debt of ${r.debt}.`);
-      if (result.winner) lines.unshift(`Sold to ${result.winner} for ${result.bid}.`);
-      else lines.unshift(result.ranking.length ? "Everyone with a bid is still in debt." : "Nobody made a bid.");
-      if (result.ranking.length > (result.winner ? 1 : 0)) lines.push("Losing bids go back to the people who made them.");
+      const lines = [!result.winner ? "Nobody made a bid." : result.stolen ? `Stolen! Somebody else paid the ${result.bid}.` : result.gift ? `A secret friend paid ${result.bid} for it.` : `Bought for ${result.bid}.`];
+      if (result.debt) lines.push(`That also cleared a debt of ${result.debt}.`);
       $("verdict").replaceChildren(...lines.map((l) => el("li", l)));
-      show("backBtn", hosting());
-      $("backBtn").textContent = state.categories.every((c) => c.result) ? "Show all winners" : "Back to the board";
+      button();
     };
-    if (before?.phase !== "sold") { paint(winner); finish(); return; }
-    show("passed", false);
-    show("backBtn", false);
+    if (before?.phase !== "reveal" || before.award.index !== index || before.award.opened) { paint(winner); return finish(); }
+    show("envelopeBtn", false);
     $("verdict").replaceChildren();
     setBusy(true);
     await shootName(winner);
@@ -753,7 +745,7 @@ const party = (() => {
     finish();
     setBusy(false);
   }
-  $("backBtn").onclick = () => send("toBoard");
+  $("envelopeBtn").onclick = () => send(state.award.opened ? "nextAward" : "openEnvelope");
 
   function finale(before) {
     $("winners").replaceChildren(...state.categories.map((c) => {
@@ -768,8 +760,8 @@ const party = (() => {
 
   addEventListener("resize", () => {
     if (!state || busy) return;
-    if (scene === "stage") paint(state.categories[state.award.index].result.winner || "Nobody");
-    else if (["wheel", "roulette", "slots", "board"].includes(scene)) ({ wheel, roulette, slots, board })[scene](state);
+    if (scene === "stage") paint(state.award.opened ? state.categories[state.award.index].result.winner || "Nobody" : "");
+    else if (["wheel", "roulette", "slots"].includes(scene)) ({ wheel, roulette, slots })[scene](state);
   });
 
   // Someone who was already in goes straight back to their seat.

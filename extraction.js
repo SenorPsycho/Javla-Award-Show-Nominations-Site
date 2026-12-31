@@ -15,107 +15,153 @@ const extraction = (() => {
 
   // ---------- Inside the auction house ----------
   function drawHall(g, w, h) {
-    const FLOOR = 0.7, c = w / 2;
-    g.fillStyle = linear(g, 0, 0, 0, h * FLOOR, ["#071d22", "#0f3a3d", "#17504c"]);
+    const FLOOR = 0.74, c = w / 2;
+    const half = Math.min(w * 0.44, h * 0.56); // half the width of the stage
+    g.fillStyle = linear(g, 0, 0, 0, h * FLOOR, ["#04161a", "#0c3336", "#14504a"]);
     g.fillRect(0, 0, w, h * FLOOR + 1);
-    // Wood panelling with paintings on it
-    const bay = h * 0.44;
-    for (let i = -Math.ceil(w / bay / 2) - 1; i <= Math.ceil(w / bay / 2) + 1; i++) {
-      const x = c + i * bay;
-      g.fillStyle = "#3a1f17";
-      g.fillRect(x + bay / 2 - h * 0.012, h * 0.075, h * 0.024, h * (FLOOR - 0.075));
-      if (!i) continue;
-      const pw = h * 0.25, ph = h * 0.19, y = h * 0.24;
-      g.fillStyle = "#00000050";
-      g.fillRect(x - pw / 2 + h * 0.006, y + h * 0.01, pw, ph);
-      g.fillStyle = linear(g, x - pw / 2, y, x + pw / 2, y + ph, ["#ffdf9f", "#a86f2c", "#ffcb72"]);
-      g.fillRect(x - pw / 2, y, pw, ph);
-      const m = h * 0.014;
+    const damask = seeded(3);
+    g.fillStyle = "#ffffff08"; // damask wallpaper
+    for (let y = h * 0.1, row = 0; y < h * FLOOR; y += h * 0.05, row++) for (let x = c % (h * 0.07) - h * 0.07 + (row % 2) * h * 0.035; x < w; x += h * 0.07) {
+      shape(g, [[x, y - h * 0.017], [x + h * 0.012, y], [x, y + h * 0.017], [x - h * 0.012, y]], damask() > 0.5 ? "#ffffff0a" : "#ffffff06");
+    }
+    // Paintings in heavy gold frames, each under its own lamp
+    for (const side of [-1, 1]) for (let k = 0; k < 4; k++) {
+      const x = c + side * (half + h * (0.24 + k * 0.42)), pw = h * (k % 2 ? 0.2 : 0.27), ph = h * (k % 2 ? 0.27 : 0.2), y = h * 0.37 - ph / 2;
+      g.fillStyle = "#00000070";
+      g.fillRect(x - pw / 2 + h * 0.008, y + h * 0.014, pw, ph);
+      for (const [m, colours] of [[0, ["#fff1b8", "#b9772a", "#ffcb72", "#8a4d16"]], [0.009, ["#8a4d16", "#ffdf9f", "#a8651f"]]]) {
+        g.fillStyle = linear(g, x - pw / 2, y, x + pw / 2, y + ph, colours);
+        g.fillRect(x - pw / 2 + m * h, y + m * h, pw - m * h * 2, ph - m * h * 2);
+      }
+      const m = h * 0.02;
       g.save();
       g.beginPath();
       g.rect(x - pw / 2 + m, y + m, pw - m * 2, ph - m * 2);
       g.clip();
-      g.fillStyle = linear(g, 0, y, 0, y + ph, i % 2 ? ["#4a1f6d", "#f57a6c", "#ffb479"] : ["#123a5c", "#4fa3a5", "#ffe0a3"]);
+      g.fillStyle = linear(g, 0, y, 0, y + ph, [["#4a1f6d", "#f57a6c", "#ffb479"], ["#123a5c", "#4fa3a5", "#ffe0a3"]][(k + (side > 0)) % 2]);
       g.fillRect(x - pw / 2, y, pw, ph);
       g.fillStyle = "#ffe9bd";
       g.beginPath();
-      g.arc(x + (i % 2 ? 0.03 : -0.04) * h, y + ph * 0.56, h * 0.03, 0, TURN);
+      g.arc(x + side * h * 0.03, y + ph * 0.55, h * 0.03, 0, TURN);
       g.fill();
       g.fillStyle = "#1c0d31";
       g.fillRect(x - pw / 2, y + ph * 0.72, pw, ph);
+      g.lineWidth = h * 0.005;
+      g.strokeStyle = "#1c0d31";
+      g.beginPath(); // a palm
+      g.moveTo(x - side * h * 0.04, y + ph * 0.75);
+      g.quadraticCurveTo(x - side * h * 0.045, y + ph * 0.5, x - side * h * 0.03, y + ph * 0.36);
+      for (const [dx, dy] of [[-0.035, 0.01], [-0.025, -0.022], [0.012, -0.028], [0.035, -0.005], [0.03, 0.02]]) {
+        g.moveTo(x - side * h * 0.03, y + ph * 0.36);
+        g.quadraticCurveTo(x - side * h * 0.03 + dx * h * 0.6, y + ph * 0.36 + dy * h - h * 0.012, x - side * h * 0.03 + dx * h, y + ph * 0.36 + dy * h + h * 0.012);
+      }
+      g.stroke();
       g.restore();
-      glow(g, x, y - h * 0.01, h * 0.16, "#ffdca0", "50");
+      g.fillStyle = "#ffcb72";
+      g.fillRect(x - h * 0.035, y - h * 0.022, h * 0.07, h * 0.008);
+      glow(g, x, y + h * 0.02, h * 0.2, "#ffdca0", "60");
     }
-    g.fillStyle = "#3a1f17";
-    g.fillRect(0, h * (FLOOR - 0.12), w, h * 0.12);
+    // Wainscot and cornice
+    g.fillStyle = linear(g, 0, h * (FLOOR - 0.15), 0, h * FLOOR, ["#4b2616", "#2a140d"]);
+    g.fillRect(0, h * (FLOOR - 0.15), w, h * 0.15);
+    for (let x = c % (h * 0.16) - h * 0.16; x < w; x += h * 0.16) {
+      g.strokeStyle = "#8a5530";
+      g.lineWidth = h * 0.002;
+      g.strokeRect(x + h * 0.012, h * (FLOOR - 0.125), h * 0.136, h * 0.1);
+    }
+    g.fillStyle = linear(g, 0, 0, 0, h * 0.1, ["#1d0f12", "#5a2f1c"]);
+    g.fillRect(0, 0, w, h * 0.1);
     g.fillStyle = "#d99a4e";
-    g.fillRect(0, h * 0.075, w, h * 0.004);
-    g.fillRect(0, h * (FLOOR - 0.122), w, h * 0.003);
+    for (const y of [0.1, FLOOR - 0.153]) g.fillRect(0, h * y, w, h * 0.004);
+    for (let x = c % (h * 0.03); x < w; x += h * 0.03) g.fillRect(x, h * 0.083, h * 0.015, h * 0.012);
 
-    g.fillStyle = linear(g, 0, h * FLOOR, 0, h, ["#4a2a1c", "#1d0f12"]);
+    // Marble floor, with the lights shining in it
+    g.fillStyle = linear(g, 0, h * FLOOR, 0, h, ["#3a2230", "#120a14"]);
     g.fillRect(0, h * FLOOR, w, h);
-    g.strokeStyle = "#00000040";
-    g.lineWidth = Math.max(1, h * 0.002);
-    for (let i = -24; i <= 24; i++) { // floorboards
-      g.beginPath();
-      g.moveTo(c + i * h * 0.06, h * FLOOR);
-      g.lineTo(c + i * h * 0.2, h);
-      g.stroke();
+    const reach = Math.ceil((w / h) * 9);
+    for (let row = 0; row < 5; row++) for (let i = -reach; i <= reach; i++) {
+      if ((i + row) % 2) continue;
+      const near = (r) => [h * (FLOOR + 0.26 * (r / 5) ** 1.5), 0.07 + 0.15 * (r / 5) ** 1.5];
+      const [y0, s0] = near(row), [y1, s1] = near(row + 1);
+      shape(g, [[c + i * h * s0, y0], [c + (i + 1) * h * s0, y0], [c + (i + 1) * h * s1, y1], [c + i * h * s1, y1]], "#ffe9d012");
     }
-    // Stage, curtains and the auctioneer's desk
-    const half = Math.min(w * 0.46, h * 0.42);
-    g.fillStyle = linear(g, 0, h * 0.08, 0, h * 0.66, ["#3d0716", "#6d0f2a"]);
-    g.fillRect(c - half, h * 0.079, half * 2, h * 0.585);
-    for (const side of [-1, 1]) for (let k = 0; k < 4; k++) {
-      const x = c + side * (half - k * h * 0.035);
+
+    // The stage: velvet, a gold arch and its two columns
+    g.fillStyle = linear(g, 0, h * 0.1, 0, h * FLOOR, ["#2c0410", "#6d0f2a", "#4a0a1d"]);
+    g.fillRect(c - half, h * 0.1, half * 2, h * (FLOOR - 0.1));
+    const folds = 26;
+    for (let i = 0; i < folds; i++) {
+      const x = c - half + (i / folds) * half * 2, fw = (half * 2) / folds;
+      g.fillStyle = linear(g, x, 0, x + fw, 0, ["#00000050", "#ff8fa31c", "#00000050"]);
+      g.fillRect(x, h * 0.1, fw + 1, h * (FLOOR - 0.1));
+    }
+    for (const side of [-1, 1]) { // tied-back drapes
+      const x = c + side * half, wide = half * 0.4;
       g.beginPath();
-      g.moveTo(x, h * 0.079);
-      g.quadraticCurveTo(x - side * h * 0.05, h * 0.4, x + side * h * 0.012, h * 0.665);
-      g.lineTo(x - side * h * 0.035, h * 0.665);
-      g.quadraticCurveTo(x - side * h * 0.1, h * 0.38, x - side * h * 0.06, h * 0.079);
+      g.moveTo(x, h * 0.1);
+      g.lineTo(x - side * wide, h * 0.1);
+      g.quadraticCurveTo(x - side * wide * 0.85, h * 0.36, x - side * wide * 0.16, h * 0.47);
+      g.quadraticCurveTo(x - side * wide * 0.5, h * 0.62, x - side * wide * 0.42, h * FLOOR);
+      g.lineTo(x, h * FLOOR);
       g.closePath();
-      g.fillStyle = k % 2 ? "#8c1537" : "#b51f49";
+      g.fillStyle = linear(g, x, 0, x - side * wide, 0, ["#7a0f2d", "#d8315f", "#8c1537", "#c92a55", "#5a0a20"]);
+      g.fill();
+      g.lineWidth = h * 0.005;
+      g.strokeStyle = "#ffcb72";
+      g.stroke();
+      g.fillStyle = "#ffcb72";
+      g.beginPath();
+      g.ellipse(x - side * wide * 0.12, h * 0.47, wide * 0.17, h * 0.011, 0, 0, TURN);
       g.fill();
     }
-    for (let x = -half; x < half - 1; x += half / 4) { // swags along the top
+    const swags = 5;
+    for (let i = 0; i < swags; i++) {
+      const x = c - half + (i / swags) * half * 2, sw = (half * 2) / swags;
       g.beginPath();
-      g.moveTo(c + x, h * 0.079);
-      g.quadraticCurveTo(c + x + half / 8, h * 0.18, c + x + half / 4, h * 0.079);
-      g.fillStyle = "#c92a55";
+      g.moveTo(x, h * 0.1);
+      g.quadraticCurveTo(x + sw / 2, h * 0.27, x + sw, h * 0.1);
+      g.closePath();
+      g.fillStyle = linear(g, 0, h * 0.1, 0, h * 0.19, ["#8c1537", "#e0466f"]);
       g.fill();
+      g.lineWidth = h * 0.008;
       g.strokeStyle = "#ffcb72";
-      g.lineWidth = h * 0.004;
       g.stroke();
     }
-    shape(g, [[c - half * 1.08, h * 0.665], [c + half * 1.08, h * 0.665], [c + half * 1.16, h * 0.72], [c - half * 1.16, h * 0.72]], "#7c4a2b");
-    g.fillStyle = "#4b2a1a";
-    g.fillRect(c - half * 1.16, h * 0.72, half * 2.32, h * 0.035);
-    shape(g, [[c - h * 0.02, h * 0.079], [c + h * 0.02, h * 0.079], [c + h * 0.24, h * 0.69], [c - h * 0.24, h * 0.69]], linear(g, 0, h * 0.079, 0, h * 0.69, ["#fff0c860", "#fff0c808"]));
-    shape(g, [[c - h * 0.085, h * 0.53], [c + h * 0.085, h * 0.53], [c + h * 0.07, h * 0.69], [c - h * 0.07, h * 0.69]], "#5a2f1c");
-    g.fillStyle = "#9a5f37";
-    g.fillRect(c - h * 0.1, h * 0.515, h * 0.2, h * 0.02);
-    g.save(); // the gavel
-    g.translate(c, h * 0.61);
-    g.rotate(-0.6);
-    g.fillStyle = "#ffcb72";
-    g.fillRect(-h * 0.03, -h * 0.018, h * 0.03, h * 0.036);
-    g.fillRect(0, -h * 0.005, h * 0.045, h * 0.01);
-    g.restore();
-    // Rows of chairs, their backs to us
-    for (const [y, s] of [[0.83, 0.075], [0.97, 0.105]]) for (let x = s * 0.7; x * h < w / 2 + h * s; x += s * 1.35) for (const side of [-1, 1]) {
-      const px = c + side * x * h;
-      g.fillStyle = "#1a0a10";
-      g.beginPath();
-      g.roundRect(px - s * h / 2, h * (y - s * 0.75), s * h, h * s * 1.6, h * s * 0.3);
-      g.fill();
-      g.fillStyle = "#7a1433";
-      g.beginPath();
-      g.roundRect(px - s * h * 0.41, h * (y - s * 0.66), s * h * 0.82, h * s * 1.4, h * s * 0.24);
-      g.fill();
+    for (const side of [-1, 1]) {
+      const x = c + side * (half + h * 0.022), r = h * 0.024;
+      g.fillStyle = linear(g, x - r, 0, x + r, 0, ["#8a4d16", "#fff1b8", "#d99a4e", "#7a4212"]);
+      g.fillRect(x - r, h * 0.13, r * 2, h * (FLOOR - 0.13));
+      g.fillRect(x - r * 1.5, h * 0.1, r * 3, h * 0.034);
+      g.fillRect(x - r * 1.5, h * (FLOOR - 0.03), r * 3, h * 0.034);
+      g.strokeStyle = "#7a421270";
+      g.lineWidth = h * 0.002;
+      for (const o of [-0.5, 0, 0.5]) { g.beginPath(); g.moveTo(x + r * o, h * 0.14); g.lineTo(x + r * o, h * (FLOOR - 0.035)); g.stroke(); }
     }
-    const f = g.createRadialGradient(c, h * 0.48, h * 0.3, c, h * 0.5, Math.hypot(w, h) * 0.6);
-    f.addColorStop(0, "#08060f00");
-    f.addColorStop(1, "#08060fd0");
+    shape(g, [[c - half * 1.08, h * FLOOR], [c + half * 1.08, h * FLOOR], [c + half * 1.16, h * (FLOOR + 0.035)], [c - half * 1.16, h * (FLOOR + 0.035)]], linear(g, 0, h * FLOOR, 0, h * (FLOOR + 0.035), ["#a8693c", "#7c4a2b"]));
+    g.fillStyle = "#4b2616";
+    g.fillRect(c - half * 1.16, h * (FLOOR + 0.035), half * 2.32, h * 0.035);
+    g.fillStyle = "#ffcb72";
+    g.fillRect(c - half * 1.16, h * (FLOOR + 0.035), half * 2.32, h * 0.003);
+
+    // Chandelier
+    for (const x of w > h ? [c - half - h * 0.42, c + half + h * 0.42] : []) {
+      g.strokeStyle = "#d99a4e";
+      g.lineWidth = h * 0.004;
+      g.beginPath();
+      g.moveTo(x, h * 0.095);
+      g.lineTo(x, h * 0.15);
+      for (const arm of [-0.075, -0.04, 0.04, 0.075]) { g.moveTo(x, h * 0.2); g.quadraticCurveTo(x + arm * h * 0.6, h * 0.225, x + arm * h, h * 0.18); }
+      g.stroke();
+      for (const arm of [-0.075, -0.04, 0, 0.04, 0.075]) {
+        g.fillStyle = "#fff8ea";
+        g.fillRect(x + arm * h - h * 0.003, h * 0.162, h * 0.006, h * 0.02);
+        glow(g, x + arm * h, h * 0.158, h * 0.045, "#ffe0a3", "e0");
+      }
+      glow(g, x, h * 0.17, h * 0.3, "#ffcb72", "40");
+    }
+    const f = g.createRadialGradient(c, h * 0.45, h * 0.35, c, h * 0.5, Math.hypot(w, h) * 0.6);
+    f.addColorStop(0, "#05030a00");
+    f.addColorStop(1, "#05030ad8");
     g.fillStyle = f;
     g.fillRect(0, 0, w, h);
   }
@@ -513,5 +559,5 @@ const extraction = (() => {
     })();
   }
   room.auction = drawHall;
-  return { play, SECONDS: END };
+  return { play, SECONDS: END, DOOR, tools: { shape, clamp, smooth, drawGuest, drawSky, drawHouse, towers } };
 })();
