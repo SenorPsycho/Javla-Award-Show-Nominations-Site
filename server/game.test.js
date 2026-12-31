@@ -13,8 +13,8 @@ const refused = (fn, pattern) => assert.throws(fn, (e) => e instanceof Game.Refu
 function toAuction(s, points) {
   s.game.phase = "twist";
   s.ids.forEach((id, i) => { s.game.players[i].points = points[i]; });
-  s.game.timer = { at: s.now, next: "openSale" };
-  Game.tick(s.game, s.now);
+  s.game.ready = true;
+  Game.act(s.game, s.host, { do: "onward" }, s.now);
 }
 const bid = (s, i, on, amount) => Game.act(s.game, s.ids[i], { do: "bid", on: s.ids[on], amount }, s.now);
 const close = (s) => Game.act(s.game, s.host, { do: "closeAuction" }, s.now);
@@ -67,6 +67,7 @@ test("the host can start over in the middle of a show", () => {
   const s = lobby(3);
   Game.act(s.game, s.host, { do: "start" }, s.now);
   Game.act(s.game, s.host, { do: "skip" }, s.now);
+  Game.act(s.game, s.host, { do: "onward" }, s.now);
   Game.act(s.game, s.game.wheel.order[0], { do: "spin" }, s.now);
   Game.act(s.game, s.host, { do: "again" }, s.now);
   assert.equal(s.game.phase, "lobby");
@@ -80,6 +81,10 @@ test("everyone spins the wheel exactly once, in turn", () => {
   const s = lobby(15);
   Game.act(s.game, s.host, { do: "start" }, s.now);
   Game.tick(s.game, (s.now += TIMES.welcome));
+  assert.equal(s.game.phase, "wheel");
+  refused(() => Game.act(s.game, s.game.wheel.order[0], { do: "spin" }, s.now), /hasn't started/);
+  refused(() => Game.act(s.game, s.ids[1], { do: "onward" }, s.now), /Only the host/);
+  Game.act(s.game, s.host, { do: "onward" }, s.now);
   const spun = [];
   while (!s.game.ready) {
     const { order, turn } = s.game.wheel;
@@ -111,6 +116,7 @@ test("the wheel turns the way it was swiped", () => {
     const s = lobby(2);
     Game.act(s.game, s.host, { do: "start" }, 0);
     Game.act(s.game, s.host, { do: "skip" }, 0);
+    Game.act(s.game, s.host, { do: "onward" }, 0);
     Game.act(s.game, s.game.wheel.order[0], { do: "spin", way }, 0);
     assert.equal(s.game.wheel.spin.way, kept);
   }
@@ -152,6 +158,8 @@ test("roulette runs its rounds, pays correctly and allows debt up to the limit",
   b.power = "clear";
   refused(() => Game.act(s.game, b.id, { do: "clearDebt", id: a.id }, s.now), /right now/);
   Game.tick(s.game, (s.now += TIMES.twist));
+  assert.equal(s.game.phase, "twist", "bidding waits for the host");
+  Game.act(s.game, s.host, { do: "onward" }, s.now);
   assert.equal(s.game.phase, "auction");
   a.points = -5;
   Game.act(s.game, b.id, { do: "clearDebt", id: a.id }, s.now);
@@ -162,7 +170,7 @@ test("roulette: the betting clock spins one number for the whole table, and chip
   const s = lobby(2);
   const [a, b] = s.game.players;
   s.game.phase = "wheel";
-  s.game.wheel = { order: [a.id], turn: 0, spin: { slice: 0, offset: 0 }, rest: 0 };
+  s.game.wheel = { order: [a.id], turn: 0, spin: { slice: 0, offset: 0 }, rest: 0, open: true };
   s.game.timer = { at: s.now, next: "nextTurn" };
   Game.tick(s.game, s.now);
   onward(s);

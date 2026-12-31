@@ -18,7 +18,7 @@ globalThis.JavlaGame = (() => {
     looks: 15 // how many colours, and how many hats, there are to pick from (see characters.js)
   };
   const TIMES = { welcome: 17000, wheelSpin: 6500, wheelRest: 3500, lift: 9400, chase: 8800, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, slotsSpin: 5500, slotsRest: 4500, twist: 21500, auction: 25000, lastCall: 8000, sold: 6500, limo: 11600, speech: 75000, momentIntro: 10500 };
-  const VERSION = 4; // raise this when a change makes a show that is already running unreadable
+  const VERSION = 5; // raise this when a change makes a show that is already running unreadable
   const POWERS = ["clear", "steal"];
   const MOVES = ["raise", "bow", "cry", "moo"]; // what a winner can do on stage
   const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
@@ -105,7 +105,7 @@ globalThis.JavlaGame = (() => {
     dressUp(game, player, look);
     game.players.push(player);
     if (!find(game, game.host)) game.host = player.id; // the first one in runs the show
-    if (game.phase === "wheel") { if (!game.ready) game.wheel.order.push(player.id); }
+    if (game.phase === "wheel") { if (!game.ready || !game.wheel.open) game.wheel.order.push(player.id); }
     return player;
   }
   function setOnline(game, id, online, now) {
@@ -127,8 +127,8 @@ globalThis.JavlaGame = (() => {
   }
   function startWheel(game) {
     game.phase = "wheel";
-    game.wheel = { order: shuffle(game.players.map((p) => p.id)), turn: 0, spin: null, rest: 0 };
-    game.timer = null;
+    game.wheel = { order: shuffle(game.players.map((p) => p.id)), turn: 0, spin: null, rest: 0, open: false };
+    hold(game); // nobody spins until the host opens the wheel
   }
   function spinWheel(game, now, way) {
     game.wheel.spin = { way, slice: random(RULES.wheel.length), offset: random(1000) / 1000, at: now, landed: false };
@@ -158,7 +158,7 @@ globalThis.JavlaGame = (() => {
     game.timer = null;
   }
   const ONWARD = {
-    wheel: ["lift", "openTable"], roulette: ["chase", "openMachines"], slots: ["twist", "openSale"], sold: ["limo", "openShow"]
+    wheel: ["lift", "openTable"], roulette: ["chase", "openMachines"], slots: ["twist", "hold"], sold: ["limo", "openShow"]
   };
   function openTable(game, now) {
     game.phase = "roulette";
@@ -286,7 +286,7 @@ globalThis.JavlaGame = (() => {
   }
 
   // Runs whatever was due by now.
-  const STEPS = { wheel: startWheel, wheelLands, nextTurn, spinRoulette, rouletteLands, nextRound, slotsLand, nextPull, openSale, hammer, settle, openShow, endSpeech, openTable, openMachines, nextEnvelope };
+  const STEPS = { wheel: startWheel, wheelLands, nextTurn, spinRoulette, rouletteLands, nextRound, slotsLand, nextPull, hold, hammer, settle, openShow, endSpeech, openTable, openMachines, nextEnvelope };
   function tick(game, now) {
     let changed = false;
     while (game.timer && now >= game.timer.at) {
@@ -334,6 +334,15 @@ globalThis.JavlaGame = (() => {
     },
     onward(game, me, _, now) {
       need(game.ready, "Not yet.");
+      if (game.phase === "wheel" && !game.wheel.open) {
+        game.wheel.open = true;
+        game.ready = false;
+        return;
+      }
+      if (game.phase === "twist") {
+        game.ready = false;
+        return openSale(game, now);
+      }
       const [phase, next] = ONWARD[game.phase];
       Object.assign(game, { ready: false, phase, since: now, timer: { at: now + TIMES[phase], next } });
     },
@@ -343,6 +352,7 @@ globalThis.JavlaGame = (() => {
     },
     spin(game, me, { way }, now) {
       need(game.phase === "wheel" && !game.wheel.spin, "The wheel is busy.");
+      need(game.wheel.open, "The host hasn't started the spins yet.");
       const turn = find(game, game.wheel.order[game.wheel.turn]);
       need(turn === me || (me.id === game.host && !turn.online), "It isn't your turn to spin.");
       spinWheel(game, now, way === -1 ? -1 : 1); // the way it turns is only for show
