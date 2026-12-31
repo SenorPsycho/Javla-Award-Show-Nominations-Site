@@ -19,6 +19,8 @@ function toAuction(s, points) {
 const bid = (s, i, on, amount) => Game.act(s.game, s.ids[i], { do: "bid", on: s.ids[on], amount }, s.now);
 const close = (s) => Game.act(s.game, s.host, { do: "closeAuction" }, s.now);
 const result = (s) => { if (s.game.phase === "auction") close(s); Game.tick(s.game, (s.now += TIMES.sold)); return s.game.categories[0].result; };
+// The host sends everyone on, and the cutscene plays out
+const onward = (s) => { Game.act(s.game, s.host, { do: "onward" }, s.now); Game.tick(s.game, (s.now = s.game.timer.at)); };
 const points = (s) => s.game.players.map((p) => p.points);
 
 test("a lobby holds 15 and starts with 2", () => {
@@ -79,7 +81,7 @@ test("everyone spins the wheel exactly once, in turn", () => {
   Game.act(s.game, s.host, { do: "start" }, s.now);
   Game.tick(s.game, (s.now += TIMES.welcome));
   const spun = [];
-  while (s.game.phase === "wheel") {
+  while (!s.game.ready) {
     const { order, turn } = s.game.wheel;
     const id = order[turn];
     const p = s.game.players.find((x) => x.id === id);
@@ -94,6 +96,13 @@ test("everyone spins the wheel exactly once, in turn", () => {
     Game.tick(s.game, (s.now += TIMES.wheelRest));
   }
   assert.deepEqual([...spun].sort(), [...s.ids].sort());
+  assert.equal(Game.tick(s.game, (s.now += 600000)), false, "the show waits for the host");
+  assert.deepEqual([s.game.phase, Game.view(s.game, s.ids[3], s.now).ready], ["wheel", true]);
+  refused(() => Game.act(s.game, s.ids[1], { do: "onward" }, s.now), /Only the host/);
+  Game.act(s.game, s.host, { do: "onward" }, s.now);
+  assert.equal(s.game.phase, "lift");
+  refused(() => Game.act(s.game, s.host, { do: "onward" }, s.now), /Not yet/);
+  Game.tick(s.game, (s.now += TIMES.lift));
   assert.equal(s.game.phase, "roulette");
 });
 
@@ -132,11 +141,13 @@ test("roulette runs its rounds, pays correctly and allows debt up to the limit",
     assert.equal(b.points, 40 + (n === 17 ? 350 : -10) + (n >= 13 && n <= 24 ? 20 : -10));
     Game.tick(s.game, (s.now += TIMES.rouletteRest));
   }
+  onward(s);
   assert.equal(s.game.phase, "slots");
   for (let i = 0; i < RULES.slotRounds; i++) {
     Game.act(s.game, a.id, { do: "closeSlots" }, s.now);
     Game.tick(s.game, (s.now += TIMES.slotsRest));
   }
+  Game.act(s.game, s.host, { do: "onward" }, s.now);
   assert.equal(s.game.phase, "twist");
   b.power = "clear";
   refused(() => Game.act(s.game, b.id, { do: "clearDebt", id: a.id }, s.now), /right now/);
@@ -154,6 +165,7 @@ test("roulette: the betting clock spins one number for the whole table, and chip
   s.game.wheel = { order: [a.id], turn: 0, spin: { slice: 0, offset: 0 }, rest: 0 };
   s.game.timer = { at: s.now, next: "nextTurn" };
   Game.tick(s.game, s.now);
+  onward(s);
   Game.act(s.game, a.id, { do: "bet", spot: "red", amount: 50 }, s.now);
   const seen = () => [a, b].map((p) => Game.view(s.game, p.id, s.now).roulette);
   for (const v of seen()) assert.deepEqual([v.bets[a.id], v.ends], [{ red: 50 }, s.now + TIMES.betting]);
@@ -323,7 +335,9 @@ test("who bids and who wins stays secret until the envelope is opened", () => {
     assert.equal(look(i).players[0].points, 500, "a drop in points would give the bidder away");
   }
   result(s);
-  while (s.game.phase !== "reveal") Game.tick(s.game, (s.now = s.game.timer.at));
+  while (!s.game.ready) Game.tick(s.game, (s.now = s.game.timer.at));
+  assert.deepEqual(look(1).categories[1].result, { sold: false, bid: 0 });
+  onward(s);
   for (const i of [0, 1, 2]) {
     assert.deepEqual(look(i).categories[0].result, { sold: true, bid: 200 });
     if (i) assert.equal(look(i).players[0].points, 500);
@@ -396,7 +410,7 @@ test("the winner gets the stage for a speech, and nobody else does", () => {
   toAuction(s, [500, 500, 500]);
   bid(s, 1, 1, 100);
   for (let i = 0; i < 2; i++) { close(s); Game.tick(s.game, (s.now += TIMES.sold)); }
-  Game.tick(s.game, (s.now += TIMES.limo));
+  onward(s);
   const say = (i, line) => Game.act(s.game, s.ids[i], { do: "say", line }, s.now);
   refused(() => say(1, "early"), /isn't yours/);
   Game.act(s.game, s.host, { do: "openEnvelope" }, s.now);
@@ -413,4 +427,38 @@ test("the winner gets the stage for a speech, and nobody else does", () => {
   Game.act(s.game, s.host, { do: "nextAward" }, s.now);
   Game.act(s.game, s.host, { do: "openEnvelope" }, s.now);
   assert.equal(s.game.award.speech, undefined, "nobody won it, so nobody speaks");
+});
+
+test("a penalty can be mooed off, a duo comes up together, and the clip plays in between", () => {
+  const s = lobby(3);
+  s.game.categories = Game.freshAwards([{ name: "Cow", penalty: "moo" }, { name: "Duo", pair: true }]);
+  s.game.moment = { after: 1, video: "clip.mp4", seconds: 20 };
+  toAuction(s, [500, 500, 500]);
+  for (let i = 0; i < 2; i++) { bid(s, 1, 1, 100); close(s); Game.tick(s.game, (s.now += TIMES.sold)); }
+  onward(s);
+  const act = (i, message) => Game.act(s.game, s.ids[i], message, s.now);
+  act(0, { do: "openEnvelope" });
+  refused(() => act(1, { do: "partner", id: s.ids[2] }), /can't bring anyone/);
+  act(1, { do: "move", move: "moo" });
+  assert.equal(s.game.award.speech.mooed, true);
+  act(0, { do: "nextAward" });
+  const seen = Game.view(s.game, s.ids[2], s.now);
+  assert.deepEqual([seen.phase, seen.moment.seconds, seen.categories[0].result.id, seen.categories[1].result.id], ["moment", 20, s.ids[1], undefined]);
+  refused(() => act(1, { do: "skipMoment" }), /Only the host/);
+  Game.tick(s.game, (s.now = s.game.timer.at));
+  assert.deepEqual([s.game.phase, s.game.award.index], ["reveal", 1]);
+  act(0, { do: "openEnvelope" });
+  refused(() => act(1, { do: "move", move: "moo" }), /isn't a move/);
+  refused(() => act(2, { do: "say", line: "hi" }), /isn't yours/);
+  refused(() => act(1, { do: "partner", id: s.ids[1] }), /somebody else/);
+  act(1, { do: "partner", id: s.ids[2] });
+  refused(() => act(1, { do: "partner", id: s.ids[0] }), /can't bring anyone/);
+  act(2, { do: "say", line: "hi" });
+  assert.deepEqual([s.game.award.speech.by, s.game.categories[1].result.partner.name], [s.ids[2], "Player 3"]);
+  act(0, { do: "nextAward" });
+  refused(() => act(1, { do: "goodbye" }), /Only the host/);
+  act(0, { do: "goodbye" });
+  assert.equal(s.game.phase, "goodbye");
+  act(0, { do: "again" });
+  assert.equal(s.game.phase, "lobby");
 });

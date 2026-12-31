@@ -85,6 +85,7 @@ const party = (() => {
     if (!state) return message && toast(message); // never got in, so there is nothing to leave
     state = null;
     show("scores", false);
+    show("onward", false);
     go("opening");
     openForm();
     header();
@@ -150,14 +151,20 @@ const party = (() => {
     }
     draw(before);
   }
-  const SCENE_OF = { lobby: "opening", sold: "auction", reveal: "stage" };
+  const SCENE_OF = { lobby: "opening", sold: "auction", reveal: "stage", lift: "interlude", chase: "interlude" };
+  const ONWARD = { wheel: "To the roulette table", roulette: "To the slot machines", slots: "Continue the show", sold: "Call the limo" };
   function draw(before) {
     go(SCENE_OF[state.phase] || state.phase);
     header();
     scores();
     for (const b of document.querySelectorAll(".take-host")) b.hidden = !!player(state.host)?.online;
     for (const b of document.querySelectorAll(".restart")) b.hidden = !hosting();
-    ({ lobby, welcome, wheel, roulette, slots, twist, auction, sold: auction, limo: ride, reveal, finale })[state.phase](before);
+    ({ lobby, welcome, wheel, roulette, slots, twist, auction, sold: auction, limo: ride, reveal, finale, lift: interlude, chase: interlude, moment, goodbye: farewell })[state.phase](before);
+    show("onward", state.ready);
+    if (!state.ready) return;
+    show("onwardBtn", hosting());
+    $("onwardBtn").textContent = ONWARD[state.phase];
+    $("onwardWait").textContent = hosting() ? "" : `Waiting for ${hostName()} to move the show on.`;
   }
   function header() {
     $("progress").textContent = !state ? "" : state.code === "BOTS" ? "Practice with bots" : `${state.players.filter((p) => p.online).length} here`;
@@ -321,6 +328,90 @@ const party = (() => {
         beats.forEach((b, i) => { b.hidden = i !== beat; });
         if (beat === 1) sound.gavel();
         (beat === 1 ? sound.fanfare : sound.shot)();
+      }
+      requestAnimationFrame(frame);
+    })();
+  }
+
+  // ---------- Cutscenes between the games ----------
+  $("onwardBtn").onclick = () => send("onward");
+  let playingSince = null;
+  function interlude() {
+    const { phase, since } = state;
+    $("interludeTitle").textContent = phase === "lift" ? "Going up" : "Run!";
+    $("interludeText").textContent = phase === "lift" ? "Next stop: the high rollers' floor." : "The roulette ball got loose. Everyone to the slots!";
+    if (playingSince === since || calm.matches) return;
+    playingSince = since;
+    interludes[phase]({ people: state.players, clock: () => (now() - since) / 1000, going: () => scene === "interlude" && state?.since === since });
+  }
+
+  // Seconds after it starts: two titles, then the curtains open on a countdown and the clip
+  const REEL = [0, 3.4, 7];
+  const video = $("momentVideo");
+  let watching = null;
+  function loadClip() { // ahead of time, so nobody waits for it
+    if (JAVLA_MOMENT.video && !video.src) video.src = JAVLA_MOMENT.video;
+  }
+  function moment() {
+    loadClip();
+    show("skipMomentBtn", hosting());
+    if (watching === state.since) return;
+    const started = watching = state.since;
+    const intro = JavlaGame.TIMES.momentIntro / 1000;
+    const beats = [...document.querySelectorAll("#moment .beat")];
+    let at = -1, count = null, tried = false;
+    video.muted = false;
+    crew.audience(() => scene === "moment" && state);
+    (function frame() {
+      if (scene !== "moment" || state?.since !== started) { video.pause(); sound.quiet(false); show("unmuteBtn", false); return; }
+      const t = (now() - started) / 1000;
+      const beat = Math.max(0, REEL.findLastIndex((s) => t >= s));
+      if (beat !== at) {
+        at = beat;
+        beats.forEach((b, i) => { b.hidden = i !== beat; });
+        if (beat < 2) sound.shot(); else sound.quiet(true);
+      }
+      const left = Math.ceil(intro - t), text = beat === 2 && left > 0 ? String(Math.min(3, left)) : "";
+      if (text !== count) { $("countdown").textContent = count = text; if (text) sound.tick(); }
+      if (t >= intro && !video.ended) {
+        if (Math.abs(video.currentTime - (t - intro)) > 0.7 && t - intro < (video.duration || 0)) video.currentTime = t - intro; // everyone sees the same moment
+        if (video.paused && !tried) {
+          tried = true;
+          video.play().catch(() => { video.muted = true; show("unmuteBtn", true); return video.play(); }).catch(() => {}); // the browser wants a click before it makes sound
+        }
+      }
+      setTimeout(frame, 60);
+    })();
+  }
+  $("unmuteBtn").onclick = () => { video.muted = false; video.play(); show("unmuteBtn", false); };
+  $("skipMomentBtn").onclick = () => send("skipMoment");
+
+  // The goodbye: thank-yous, everyone's way home, and the coast road where it all began
+  const WORDS = [0, 4.6, 11, 14.4];
+  let leaving = null;
+  function farewell() {
+    show("againBtn", hosting());
+    if (leaving === state.since) return;
+    const started = leaving = state.since;
+    const clock = () => (now() - started) / 1000;
+    const going = () => scene === "goodbye" && state?.since === started;
+    const beats = [...document.querySelectorAll("#goodbye .beat")];
+    const people = state.players, trip = calm.matches ? 0 : goodbye.lasts(people.length);
+    let at = -1, off = calm.matches;
+    (function frame() {
+      if (!going()) { leaving = null; return; }
+      const t = clock(), out = t - WORDS[3];
+      if (!off && out >= 0) {
+        off = true;
+        goodbye.play({ people, since: started, clock: () => clock() - WORDS[3], going, done() {} });
+      }
+      const beat = out >= trip ? 3 : Math.min(2, WORDS.findLastIndex((s) => t >= s));
+      document.body.classList.toggle("in-casino", beat < 3);
+      if (beat !== at) {
+        at = beat;
+        beats.forEach((b, i) => { b.hidden = i !== beat; });
+        if (beat === 0 || beat === 3) { sound.fanfare(); cash(); }
+        if (beat === 0) sound.crowd(5);
       }
       requestAnimationFrame(frame);
     })();
@@ -689,7 +780,7 @@ const party = (() => {
 
   function auction(before) {
     const { index, amount, count, mine, paying } = state.award;
-    const { name, description, prop } = state.categories[index];
+    const { name, description, prop, penalty } = state.categories[index];
     const open = state.phase === "auction";
     const same = before?.award?.index === index;
     const have = spendable(me()) + paying; // what is in the top bid can go into a higher one
@@ -697,6 +788,8 @@ const party = (() => {
     $("lotCount").textContent = `Lot ${index + 1} of ${state.categories.length}`;
     $("lotName").textContent = name;
     $("lotDesc").textContent = description;
+    show("lotPenalty", penalty);
+    $("lotPenalty").textContent = `Penalty: whoever wins this has to ${penalty} at the award show.`;
 
     const people = [me(), ...state.players.filter((p) => p !== me())];
     const options = people.map((p) => `${p.id === state.you ? "myself" : p.name}${debtOf(p) ? ` (owes ${debtOf(p)})` : ""}`);
@@ -781,10 +874,13 @@ const party = (() => {
     const { name, result } = state.categories[index];
     const key = `${state.since} ${index} ${opened}`;
     const live = before?.phase === "reveal" && before.award.index === index && !before.award.opened && opened;
-    if (!live) crew.stage(key, false, speech);
+    loadClip();
+    const mate = result?.partner?.id;
+    if (!live) crew.stage(key, false, speech, mate);
     crew.ceremony(() => state?.phase === "reveal" && {
       players: state.players, host: player(state.host), speech: state.award.speech, prop: state.categories[state.award.index].prop,
-      out: state.award.opened && !busy, winner: player(state.categories[state.award.index].result.id) || null
+      out: state.award.opened && !busy, winner: player(state.categories[state.award.index].result.id) || null,
+      partner: player(state.categories[state.award.index].result.partner?.id) || null
     });
     speechBar();
     $("catName").textContent = name;
@@ -803,7 +899,7 @@ const party = (() => {
     const finish = () => {
       $("passed").textContent = result.winner ? "Mission passed" : "Mission failed";
       show("passed", true);
-      const lines = [!result.winner ? "Nobody made a bid." : result.stolen ? `Stolen! Somebody else paid the ${result.bid}.` : result.gift ? `A secret friend paid ${result.bid} for it.` : `Bought for ${result.bid}.`];
+      const lines = [!result.winner ? "Nobody made a bid." : result.stolen ? `Stolen! Somebody else paid the ${result.bid}.` : result.gift ? `A secret friend paid ${result.bid} for it.` : `Earned for ${result.bid}.`];
       if (result.debt) lines.push(`That also cleared a debt of ${result.debt}.`);
       $("verdict").replaceChildren(...lines.map((l) => el("li", l)));
       button();
@@ -814,7 +910,7 @@ const party = (() => {
     setBusy(true);
     await shootName(winner);
     if (result.winner) { sound.fanfare(); cash(); sound.crowd(crew.ARRIVES + 1); } else sound.lose();
-    crew.stage(key, true, speech);
+    crew.stage(key, true, speech, mate);
     finish();
     setBusy(false);
     speechBar();
@@ -822,13 +918,27 @@ const party = (() => {
   // The winner has the stage: a line to type, a few moves, and a clock everyone can see
   function speechBar() {
     const { speech, index } = state?.award || {};
-    const winner = scene === "stage" && !busy && speech && player(state.categories[index].result.id);
+    const { result, pair, penalty } = state?.categories[index] || {};
+    const winner = scene === "stage" && !busy && speech && player(result.id);
     show("speechNote", !!winner);
-    const mine = !!winner && !!speech.ends && winner.id === state.you;
+    const mine = !!winner && !!speech.ends && [winner.id, result.partner?.id].includes(state.you);
     show("speechForm", mine);
     if (!winner) return;
+    show("mooBtn", penalty);
+    const picking = mine && pair && !result.partner && winner.id === state.you;
+    show("partnerField", picking);
+    if (picking) {
+      const others = state.players.filter((p) => p !== winner), key = others.map((p) => p.id).join();
+      if ($("partnerPick").dataset.key !== key) {
+        $("partnerPick").dataset.key = key;
+        $("partnerPick").replaceChildren(el("option", "Who carried you?"), ...others.map((p) => { const o = el("option", p.name); o.value = p.id; return o; }));
+      }
+    }
     const left = speech.ends && Math.max(0, Math.ceil((speech.ends - now()) / 1000));
-    const text = !left ? `Give it up for ${winner.id === state.you ? "yourself" : winner.name}.` : mine ? `The stage is yours for ${left}s.` : `${winner.name} has the stage. ${left}s`;
+    const both = result.partner ? `${winner.name} and ${result.partner.name}` : winner.name;
+    const owes = penalty && !speech.mooed && left;
+    const text = owes ? `Penalty time: ${mine ? "you have" : `${winner.name} has`} to ${penalty}. ${left}s`
+      : !left ? `Give it up for ${mine || winner.id === state.you ? "yourself" : both}.` : mine ? `The stage is yours for ${left}s.` : `${both} ${result.partner ? "have" : "has"} the stage. ${left}s`;
     if ($("speechNote").textContent !== text) $("speechNote").textContent = text;
   }
   setInterval(() => { if (scene === "stage" && state?.award) speechBar(); }, 500);
@@ -839,19 +949,21 @@ const party = (() => {
     $("speechInput").value = "";
   };
   for (const b of document.querySelectorAll("[data-move]")) b.onclick = () => send("move", { move: b.dataset.move });
+  $("partnerPick").onchange = () => { if (player($("partnerPick").value)) send("partner", { id: $("partnerPick").value }); };
   $("thanksBtn").onclick = () => send("thanks");
   $("envelopeBtn").onclick = () => send(state.award.opened ? "nextAward" : "openEnvelope");
 
   function finale(before) {
     $("winners").replaceChildren(...state.categories.map((c) => {
       const li = el("li");
-      li.append(el("span", c.name), el("b", c.result.winner || "Nobody"));
+      li.append(el("span", c.name), el("b", [c.result.winner || "Nobody", c.result.partner?.name].filter(Boolean).join(" & ")));
       return li;
     }));
-    show("againBtn", hosting());
+    show("goodbyeBtn", hosting());
     crew.finale(() => state?.phase === "finale" && state);
     if (before?.phase === "reveal") { sound.fanfare(); cash(); }
   }
+  $("goodbyeBtn").onclick = () => send("goodbye");
   $("againBtn").onclick = () => send("again");
 
   addEventListener("resize", () => {

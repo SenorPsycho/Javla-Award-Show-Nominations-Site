@@ -262,6 +262,30 @@ main { flex: 1; display: grid; padding: clamp(1rem, 3vh, 2.5rem) 1rem; }
 #finale { gap: 1rem; }
 .people li canvas { flex: none; margin: 2px 0; }
 
+.penalty { margin: 0; padding: .1rem .8rem; border-radius: 3px; background: #c92a55; color: #fff; font-weight: 700; }
+.speech .bid-for { grid-column: 1 / -1; justify-content: center; }
+.onward { position: fixed; left: 50%; bottom: 1.1rem; z-index: 4; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 2rem); text-align: center; }
+.onward .big { box-shadow: 0 0 0 4px #1d0b2e, 0 6px 30px #000a; animation: beckon 1.4s ease-in-out infinite; }
+@keyframes beckon { 50% { background: #fff0dc; } }
+.onward p { margin: 0; padding: .5rem 1rem; border-radius: 4px; background: var(--night); font-weight: 700; }
+.onward :empty { display: none; }
+#interlude, #moment, #goodbye { min-height: 70vh; justify-content: center; }
+#moment, #goodbye { overflow-x: clip; }
+#moment::before { content: ""; position: fixed; inset: 0; z-index: -1; background: #0a0414e0; animation: arrive 1.2s both; }
+.farewell { max-width: 24em; margin: 0; text-align: center; text-wrap: balance; font: 400 clamp(1.5rem, 3.6vw, 2.8rem)/1.35 var(--display); }
+#goodbye .big { margin-top: 2rem; }
+.cinema { width: min(1100px, 100%); }
+.screen { position: relative; width: min(100%, 106vh); margin: 0 auto; aspect-ratio: 16 / 9; overflow: hidden; border: 6px solid #d99a4e; border-radius: 6px; background: #000; box-shadow: 0 0 90px #ffcb7238; }
+.screen video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.countdown { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(circle, #6b5c78 0 22%, #4b3d58 22.5% 34%, #2b2736 34.5%); font: 400 clamp(5rem, 20vw, 14rem)/1 var(--display); color: var(--cream); }
+.countdown:empty { display: none; }
+.curtain { position: absolute; top: 0; bottom: 0; width: 51%; background: repeating-linear-gradient(90deg, #7a0f2d 0 14px, #c92a55 26px, #a01c40 40px); animation: part 1.2s ease-in-out .3s both; }
+.curtain:nth-of-type(1) { left: 0; }
+.curtain:nth-of-type(2) { right: 0; animation-name: part-right; }
+@keyframes part { to { transform: translateX(-101%); } }
+@keyframes part-right { to { transform: translateX(101%); } }
+.audience { display: block; width: 100%; height: 90px; margin-top: -26px; position: relative; }
+
 /* ---------- Points ---------- */
 .scores { position: fixed; right: 0; top: 60px; bottom: 0; width: 250px; padding: .6rem 1rem 1rem; overflow: auto; background: #1d0b2ee6; }
 .scores ol { list-style: none; margin: 0; padding: 0; }
@@ -365,7 +389,7 @@ dialog :focus-visible { outline-color: #b3155b; outline-offset: 1px; }
   .playing main { padding-block: .6rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .beat, .roll li, .rules li, #welcome::before { animation: none; }
+  .onward .big, .curtain, #moment::before, .beat, .roll li, .rules li, #welcome::before { animation: none; }
   .stars, .plate.firing::after, .busted #wheel, .busted .police::before, .busted .police::after { animation: none; }
   .set::after { transition: none; }
 }

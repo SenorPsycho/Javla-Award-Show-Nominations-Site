@@ -4,8 +4,8 @@ const wheels = (() => {
   const TURN = Math.PI * 2;
   const { RULES, TIMES, RED, SYMBOLS } = JavlaGame;
   const easeOut = (t) => 1 - (1 - t) ** 3.4;
-  function fit(canvas, tall = 1, wide = 200) { // wide: how many units fit across
-    const size = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2)) || 300;
+  function fit(canvas, tall = 1, wide = 200, across) { // wide: how many units fit across; across: its size, if it isn't on the page
+    const size = Math.round(across || canvas.clientWidth * Math.min(devicePixelRatio, 2)) || 300;
     const height = Math.round(size * tall);
     if (canvas.width !== size || canvas.height !== height) Object.assign(canvas, { width: size, height });
     const g = canvas.getContext("2d");
@@ -108,13 +108,13 @@ const wheels = (() => {
   const colourOf = (n) => (n === 0 ? "green" : RED.has(n) ? "red" : "black");
   const FILL = { green: "#1f8a5b", red: "#c9233f", black: "#1a0c24" };
   let lastPocket = null;
-  function roulette(canvas, spin, resting, now) {
+  function roulette(canvas, spin, resting, now, across) {
     const number = spin ? spin.number : resting;
     let t = 1;
     if (spin) t = Math.min(1, Math.max(0, (now - spin.at) / (TIMES.rouletteSpin - 700)));
     const moving = t < 1;
     const turn = number === null ? 0 : easeOut(t) * TURN * 1.6; // it stays where the last spin left it
-    const g = fit(canvas);
+    const g = fit(canvas, 1, 200, across);
     ring(g, 99, "#5a2f22");
     ring(g, 96, "#ffcb72", 1.5);
     ring(g, 88, "#2a1218");
@@ -275,13 +275,13 @@ const wheels = (() => {
   // One slot machine. It answers whether it is still moving, so nobody redraws it for nothing.
   // m: reels, last (what the reels showed before), spin, won, screen (the text on its
   // display), who (the player), mood (idle, away), hand (how far down your hand has the lever, or null), aloud (makes sound)
-  function slots(canvas, m, now) {
+  function slots(canvas, m, now, across) {
     const { spin } = m;
     const ran = spin ? now - spin.at : Infinity;
     const moving = ran < STOPS[2];
     const party = m.won > 0 && !!spin?.landed && ran < TIMES.slotsSpin + SHOWOFF;
     const step = Math.floor(now / (party ? 90 : 130));
-    const g = fit(canvas, SLOT.tall / SLOT.wide, SLOT.wide);
+    const g = fit(canvas, SLOT.tall / SLOT.wide, SLOT.wide, across);
     g.translate(-45, 0);
 
     // Cabinet: sides, foot and front
@@ -370,6 +370,8 @@ const wheels = (() => {
     }
     const pull = m.hand ?? leverAt(ran);
     lever(g, pull);
+
+    if (!m.who) return false;
 
     // Whoever is playing stands beside it with a hand on the lever, until the reels are rolling
     const tall = 160, px = 130, pose = {};

@@ -46,7 +46,7 @@ const net = (() => {
 
   function practice(name, look, events, bots = 4) {
     const Game = JavlaGame;
-    const game = Game.create("BOTS", JAVLA_AWARDS);
+    const game = Game.create("BOTS", JAVLA_AWARDS, JAVLA_MOMENT);
     const me = Game.join(game, name, null, "me", look);
     for (const bot of ["Lucky Bot", "Broke Bot", "Loud Bot", "Shady Bot", "Tilted Bot", "Sleepy Bot", "Petty Bot", "Rich Bot", "Smug Bot", "Wild Bot", "Salty Bot", "Dizzy Bot", "Cocky Bot", "Zen Bot"].slice(0, bots)) Game.join(game, bot, null, bot);
     const any = (list) => list[Math.floor(Math.random() * list.length)];
@@ -98,6 +98,9 @@ const net = (() => {
           const { index, speech } = game.award;
           const p = game.players.find((x) => x.id === game.categories[index].result.id);
           if (!speech?.ends || p === me || Date.now() < speech.ends - Game.TIMES.speech + 9000 || speech.said > 2) return false;
+          const { pair, penalty, result } = game.categories[index];
+          if (pair && !result.partner) return act(p, { do: "partner", id: any(game.players.filter((x) => x !== p)).id });
+          if (penalty && !speech.mooed) return act(p, { do: "move", move: "moo" });
           if (speech.said === speech.moves) return act(p, { do: "move", move: any(["raise", "bow", "cry"]) });
           if (Math.random() < 0.75) return false; // a pause, so there is time to read
           return act(p, { do: "say", line: any(["I'd like to thank my power supply.", "I practised this in the mirror. I have no mirror.", "This is worth every point I didn't have.", "To everyone who doubted me: fair.", "I was programmed to say I'm speechless.", "Mum, I made it. Mum is a toaster."]) });

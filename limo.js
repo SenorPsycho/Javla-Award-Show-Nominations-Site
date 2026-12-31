@@ -398,5 +398,5 @@ const limo = (() => {
     })();
   }
   room.gala = drawGala;
-  return { play, SECONDS: END };
+  return { play, drawVenue, SECONDS: END };
 })();

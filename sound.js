@@ -316,6 +316,15 @@ const sound = (() => {
       [82.4, 82.4, 98, 110].forEach((freq, i) => tone(out, t + i * 0.17, { freq, length: 0.24, volume: 0.35, cutoff: 1600 }));
       [82.4, 164.8, 246.9, 329.6, 392].forEach((freq) => tone(out, t + 0.7, { freq, length: 2, volume: 0.15, cutoff: 2600 }));
     }),
-    duck: effect(() => duck(6))
+    duck: effect(() => duck(6)),
+    whoosh: effect((out, t) => noise(out, t, { length: 0.9, volume: 0.35, type: "lowpass", from: 260, to: 900 })),
+    moo: effect((out, t) => {
+      for (const detune of [-8, 7]) {
+        tone(out, t, { freq: 118, to: 158, length: 0.5, volume: 0.22, cutoff: 520, q: 3, attack: 0.12, detune });
+        tone(out, t + 0.38, { freq: 158, to: 104, length: 1.1, volume: 0.24, cutoff: 640, q: 3, attack: 0.1, detune });
+      }
+    }),
+    // Silences the music while a clip plays
+    quiet: (hush) => { if (audio) musicOut.gain.setTargetAtTime(hush ? 0 : +on.music, audio.currentTime, 0.4); }
   };
 })();

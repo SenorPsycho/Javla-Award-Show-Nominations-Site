@@ -11,6 +11,7 @@ const saleroom = (() => {
   const GOLD = (g, r) => paint(g, -r, -r, r, r, "#fff6cf", "#ffcb72", "#b9772a", "#ffdf9f", "#a8651f");
   const box = (g, x, y, w, h, r, fill) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = fill; g.fill(); };
   const poly = (g, points, fill) => { g.beginPath(); for (const p of points) g.lineTo(...p); g.closePath(); g.fillStyle = fill; g.fill(); };
+  const dot = (g, x, y, r, fill) => { g.beginPath(); g.arc(x, y, r, 0, TURN); g.fillStyle = fill; g.fill(); };
   const halo = (g, x, y, r, colour, alpha) => {
     const f = g.createRadialGradient(x, y, 0, x, y, r);
     f.addColorStop(0, colour + alpha);
@@ -21,41 +22,43 @@ const saleroom = (() => {
 
   // The golden props, about 60 units across, standing on y = 0
   const PROPS = {
-    target(g, gold) {
-      for (const [r, fill] of [[28, gold], [21, "#8a4d16"], [14, gold], [6, "#8a4d16"]]) { g.beginPath(); g.arc(0, -34, r, 0, TURN); g.fillStyle = fill; g.fill(); }
-      g.strokeStyle = gold;
-      g.lineWidth = 5;
-      g.beginPath();
-      for (const [x, y] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { g.moveTo(x * 20, -34 + y * 20); g.lineTo(x * 35, -34 + y * 35); }
-      g.stroke();
-      box(g, -4, -8, 8, 8, 1, gold);
+    controller(g, gold) {
+      box(g, -34, -46, 68, 28, 14, gold);
+      for (const s of [-1, 1]) { g.save(); g.translate(s * 26, -26); g.rotate(-s * 0.35); box(g, -9, -8, 18, 32, 9, gold); g.restore(); }
+      box(g, -26, -36, 14, 5, 1, "#8a4d16");
+      box(g, -21.5, -40.5, 5, 14, 1, "#8a4d16");
+      for (const [x, y, c] of [[14, -34, "#7de3ff"], [24, -34, "#ff4f93"], [19, -39, "#7dffb0"], [19, -29, "#fff6cf"]]) dot(g, x, y, 3, c);
+      for (const x of [-7, 7]) dot(g, x, -24, 5, "#8a4d16");
     },
-    wheel(g, gold) {
-      g.strokeStyle = gold;
-      g.lineWidth = 8;
-      g.beginPath();
-      g.arc(0, -34, 26, 0, TURN);
-      g.stroke();
-      g.lineWidth = 7;
-      g.beginPath();
-      for (const a of [0, Math.PI, Math.PI / 2]) { g.moveTo(0, -34); g.lineTo(Math.cos(a) * 25, -34 + Math.sin(a) * 25); }
-      g.stroke();
-      g.beginPath();
-      g.arc(0, -34, 9, 0, TURN);
-      g.fillStyle = "#8a4d16";
-      g.fill();
-      box(g, -4, -8, 8, 8, 1, gold);
+    chair(g, gold) { // still warm, nobody in it
+      box(g, -17, -76, 34, 46, 11, gold);
+      box(g, -10, -69, 20, 9, 4, "#8a4d16");
+      box(g, -4, -56, 8, 22, 3, "#8a4d16");
+      box(g, -22, -33, 44, 11, 5, gold);
+      for (const s of [-1, 1]) { box(g, s * 23 - 4, -48, 8, 5, 2, "#8a4d16"); box(g, s * 23 - 2, -45, 4, 16, 1, gold); }
+      box(g, -3, -23, 6, 16, 1, "#a8651f");
+      poly(g, [[-24, -5], [0, -12], [24, -5], [24, -1], [-24, -1]], gold);
+      for (const x of [-21, 0, 21]) dot(g, x, -2, 4, "#8a4d16");
     },
-    glove(g, gold) {
-      box(g, -16, -18, 30, 18, 4, "#8a4d16");
-      box(g, -16, -22, 30, 8, 3, gold);
-      box(g, -24, -64, 44, 44, 18, gold);
-      box(g, 8, -50, 20, 26, 10, gold);
-      g.strokeStyle = "#8a4d16";
-      g.lineWidth = 2.5;
+    cow(g, gold) {
+      for (const s of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(s * 14, -58); g.quadraticCurveTo(s * 30, -60, s * 27, -76); g.quadraticCurveTo(s * 20, -67, s * 9, -66);
+        g.fillStyle = "#fff6cf";
+        g.fill();
+        g.beginPath();
+        g.ellipse(s * 29, -48, 12, 6, s * 0.35, 0, TURN);
+        g.fillStyle = "#a8651f";
+        g.fill();
+      }
+      box(g, -20, -64, 40, 52, 17, gold);
+      box(g, 3, -60, 14, 17, 7, "#8a4d16");
+      box(g, -23, -28, 46, 25, 12, "#fff0cf");
+      for (const s of [-1, 1]) { dot(g, s * 9, -45, 4, "#2a1a14"); dot(g, s * 9, -17, 3.2, "#8a4d16"); }
+      g.strokeStyle = "#43a866"; // a mouthful of grass
+      g.lineWidth = 3;
       g.beginPath();
-      g.moveTo(10, -47);
-      g.quadraticCurveTo(6, -34, 12, -27);
+      for (const [x, y] of [[22, -12], [27, -7], [24, -2]]) { g.moveTo(6, -7); g.lineTo(x, y); }
       g.stroke();
     },
     crown(g, gold) {
@@ -64,23 +67,62 @@ const saleroom = (() => {
       box(g, -33, -12, 66, 12, 3, "#a8651f");
       [["#ff4f93", -18], ["#7de3ff", 0], ["#ff4f93", 18]].forEach(([c, x]) => { g.beginPath(); g.arc(x, -6, 4, 0, TURN); g.fillStyle = c; g.fill(); });
     },
-    bomb(g, gold, t) {
+    stopwatch(g, gold, t) {
+      box(g, -5, -68, 10, 12, 2, "#a8651f");
+      box(g, -9, -73, 18, 7, 3, gold);
+      dot(g, 0, -30, 29, gold);
+      dot(g, 0, -30, 22, "#fff8ea");
+      g.strokeStyle = "#8a4d16";
+      g.lineWidth = 2.5;
       g.beginPath();
-      g.arc(-3, -27, 27, 0, TURN);
-      g.fillStyle = gold;
-      g.fill();
-      g.save();
-      g.translate(13, -49);
-      g.rotate(0.65);
-      box(g, -8, -8, 16, 12, 2, "#a8651f");
-      g.restore();
-      g.strokeStyle = "#e8d3a4";
-      g.lineWidth = 3;
-      g.beginPath();
-      g.moveTo(16, -55);
-      g.quadraticCurveTo(22, -72, 33, -64);
+      for (let i = 0; i < 12; i++) { const a = (i * TURN) / 12; g.moveTo(Math.cos(a) * 17, -30 + Math.sin(a) * 17); g.lineTo(Math.cos(a) * 20, -30 + Math.sin(a) * 20); }
       g.stroke();
-      halo(g, 34, -65, 13 + Math.sin(t * 23) * 3, "#ffb35c", "ff");
+      const a = Math.floor(t * 2) * (TURN / 12) - TURN / 4; // the last second
+      g.strokeStyle = "#c92a55";
+      g.lineWidth = 3.5;
+      g.beginPath();
+      g.moveTo(0, -30);
+      g.lineTo(Math.cos(a) * 16, -30 + Math.sin(a) * 16);
+      g.stroke();
+      dot(g, 0, -30, 3.5, "#c92a55");
+    },
+    duo(g, gold) {
+      for (const s of [-1, 1]) {
+        dot(g, s * 21, -56, 10, gold);
+        box(g, s * 21 - 11, -45, 22, 31, 8, gold);
+        box(g, s * 21 - 9, -18, 7, 18, 2, gold);
+        box(g, s * 21 + 2, -18, 7, 18, 2, gold);
+        box(g, s * 21 - 7, -59, 14, 4, 1, "#8a4d16");
+      }
+      g.strokeStyle = "#a8651f"; // a high five
+      g.lineWidth = 6;
+      g.lineCap = "round";
+      g.beginPath();
+      for (const s of [-1, 1]) { g.moveTo(s * 14, -40); g.lineTo(s * 3, -70); }
+      g.stroke();
+      halo(g, 0, -73, 12, "#fff6cf", "ff");
+    },
+    laugh(g, gold) {
+      dot(g, 0, -33, 32, gold);
+      g.strokeStyle = "#5a2f1c";
+      g.lineWidth = 4;
+      g.lineCap = "round";
+      g.beginPath();
+      for (const s of [-1, 1]) { g.moveTo(s * 19, -46); g.lineTo(s * 8, -41); g.lineTo(s * 19, -36); }
+      g.stroke();
+      g.beginPath();
+      g.arc(0, -29, 17, 0, Math.PI);
+      g.closePath();
+      g.fillStyle = "#5a2f1c";
+      g.fill();
+      box(g, -13, -29, 26, 5, 1, "#fff8ea");
+      for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * 28, -31, 5, 8, -s * 0.5, 0, TURN); g.fillStyle = "#7de3ff"; g.fill(); }
+    },
+    barbell(g, gold) {
+      box(g, -3, -38, 6, 34, 2, "#8a4d16"); // the stand
+      box(g, -15, -6, 30, 6, 2, "#a8651f");
+      box(g, -46, -43, 92, 6, 3, "#cfc3d8");
+      for (const s of [-1, 1]) for (const [x, tall, c] of [[21, 62, gold], [30, 46, "#a8651f"], [38, 30, gold]]) box(g, s * x - 4, -40 - tall / 2, 8, tall, 3, c);
     },
     star(g, gold) {
       g.beginPath();
