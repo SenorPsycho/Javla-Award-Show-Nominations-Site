@@ -146,10 +146,7 @@ const party = (() => {
         return "betting";
       }
       if (phase === "slots") {
-        const { results, locked, stakes } = state.slots;
-        if (results) return p.id in results ? change(results[p.id]) : "sat out";
-        if (locked.includes(p.id)) return stakes[p.id] ? `bet ${stakes[p.id]}` : "sat out";
-        return "betting";
+        return playing(p).toLowerCase();
       }
       return "";
     };
@@ -441,44 +438,157 @@ const party = (() => {
     });
     icon.setAttribute("role", "img");
     icon.setAttribute("aria-label", name);
-    li.append(icon, el("span", `Three: win ${three}\u00d7`), el("span", two === undefined ? "Two: nothing" : two ? "Two: win 1\u00d7" : "Two: money back"));
+    li.append(icon, el("span", `Three: ${three}\u00d7`), el("span", two === undefined ? "Two: nothing" : two ? `Two: ${two}\u00d7` : "Two: money back"));
     $("pays").append(li);
   }
-  let pulling = false;
+  // What someone is up to at their machine
+  function playing(p) {
+    const { stakes, locked, spins, results, closed } = state.slots;
+    if (p.id in results) return results[p.id] ? change(results[p.id]) : "Money back";
+    if (spins[p.id]) return `Bet ${stakes[p.id]}`;
+    if (closed || locked.includes(p.id)) return "Sat out";
+    if (!p.online) return "Offline";
+    return stakes[p.id] ? `Betting ${stakes[p.id]}` : "Choosing";
+  }
+  const machines = new Map(); // player id: what their machine shows
+  function machineOf(p) {
+    let m = machines.get(p.id);
+    if (!m) {
+      const mine = p.id === state.you;
+      const start = Number(p.id.slice(1)) || 0;
+      const reels = mine ? [4, 4, 4] : [start % 5, (start + 2) % 5, (start * 3 + 1) % 5];
+      m = { reels, last: reels, hand: null, aloud: mine, canvas: mine ? $("slotCanvas") : el("canvas") };
+      if (!mine) {
+        m.li = el("li");
+        m.name = el("b");
+        m.doing = el("span");
+        m.canvas.setAttribute("aria-hidden", "true");
+        m.li.append(m.canvas, m.name, m.doing);
+      }
+      machines.set(p.id, m);
+    }
+    return m;
+  }
+  const narrow = matchMedia("(max-width: 900px)");
+  let seating = "";
+  // Your machine stands in the middle, with everyone else's to the left and right of it.
+  function seatMachines(others) {
+    const key = [narrow.matches, ...others.map((p) => p.id)].join();
+    if (key === seating) return;
+    seating = key;
+    const right = narrow.matches ? [] : others.filter((_, i) => i % 2);
+    const left = others.filter((p) => !right.includes(p));
+    for (const [row, people] of [[$("leftRow"), left], [$("rightRow"), right]]) {
+      row.replaceChildren(...people.map((p) => machineOf(p).li));
+      row.style.setProperty("--across", left.length > 2 ? 2 : 1);
+      row.style.setProperty("--down", Math.max(2, Math.ceil(left.length / (left.length > 2 ? 2 : 1))));
+    }
+  }
+  let machinesRun = false;
+  function runMachines() {
+    for (const m of machines.values()) m.still = false;
+    if (!machinesRun) (function frame() {
+      machinesRun = false;
+      if (scene !== "slots" || !state?.slots) return;
+      for (const m of machines.values()) {
+        if (m.still) continue;
+        m.still = !wheels.slots(m.canvas, m, now()) && !m.held;
+        machinesRun ||= !m.still;
+      }
+      if (machinesRun) requestAnimationFrame(frame);
+    })();
+  }
+  const redrawMachines = () => { if (scene === "slots" && state?.slots) { seatMachines(state.players.filter((p) => p.id !== state.you)); runMachines(); } };
+  addEventListener("resize", redrawMachines);
+  document.fonts.load("25px Anton").finally(redrawMachines);
+
   function slots(before) {
-    const { round, stakes, locked, spin, reels, results } = state.slots;
-    const stake = stakes[state.you] || 0;
-    const isLocked = locked.includes(state.you);
-    const open = !spin && !isLocked;
+    const { round, stakes, locked, spins, reels, results, closed } = state.slots;
+    const you = state.you;
+    const stake = stakes[you] || 0;
+    const open = !closed && !locked.includes(you);
     const limit = JavlaGame.slotLimit(me());
-    // Someone who sat out watches the biggest bet in the room.
-    const shown = reels[state.you] ? state.you : Object.keys(reels).sort((a, b) => stakes[b] - stakes[a])[0];
     $("slotRound").textContent = `Slots: round ${round} of ${RULES.slotRounds}`;
     [...$("slotChips").children].forEach((b, i) => { b.disabled = !open || stake + RULES.chips[i] > limit; });
+
+    if (machines.you !== you) { machines.clear(); machines.you = you; seating = ""; } // a different game
+    const others = state.players.filter((p) => p.id !== you);
+    for (const id of machines.keys()) if (!player(id)) machines.delete(id);
+    seatMachines(others);
+    for (const p of state.players) {
+      const m = machineOf(p);
+      const spin = spins[p.id] || null;
+      if (spin && m.spin?.at !== spin.at) Object.assign(m, { last: m.reels, reels: reels[p.id] });
+      m.spin = spin;
+      m.won = results[p.id] ?? 0;
+      const doing = playing(p);
+      m.screen = (m.won > 0 ? `WIN ${m.won}` : p.id === you && doing === "Choosing" ? "PLACE YOUR BET" : doing).toUpperCase();
+      if (!m.li) continue;
+      m.name.textContent = p.name;
+      m.doing.textContent = doing;
+      m.li.className = !p.online ? "away" : m.won > 0 ? "won" : m.won < 0 ? "lost" : "";
+    }
+
+    const waiting = state.players.filter((p) => !closed && p.online && !locked.includes(p.id));
+    const wait = !waiting.length ? "" : ` Waiting for ${waiting.length === 1 ? waiting[0].name : `${waiting.length} people`}.`;
     let note;
-    const watching = shown && shown !== state.you ? player(shown).name : null;
-    if (spin?.landed) {
-      const won = results[shown];
-      note = !shown ? "Nobody played." : `${watching || "You"} ${won > 0 ? `won ${won}` : won < 0 ? `lost ${-won}` : "got the money back"}.`;
-      if (before?.slots?.spin && !before.slots.spin.landed && won && !watching) (won > 0 ? sound.win : sound.lose)();
-    } else if (spin) note = !shown ? "Nobody played." : watching ? `Watching ${watching}, who bet ${stakes[shown]}.` : `${stake} on the line\u2026`;
-    else if (isLocked) {
-      const left = state.players.filter((p) => p.online && !locked.includes(p.id));
-      note = `Waiting for ${left.length === 1 ? left[0].name : `${left.length} people`}.`;
-    } else note = stake > spendable(me()) ? `You've bet ${stake}. Lose and you'll be ${debtOf(me()) ? "deeper " : ""}in debt.` : `You can bet up to ${limit - stake}${stake ? " more" : ""}.`;
+    if (you in results) {
+      const won = results[you];
+      note = `You ${won > 0 ? `won ${won}` : won < 0 ? `lost ${-won}` : "got the money back"}.${wait}`;
+      if (before?.slots?.spins[you] && !(you in before.slots.results) && won) (won > 0 ? sound.win : sound.lose)();
+    } else if (spins[you]) note = `${stake} on the line\u2026`;
+    else if (!open) note = `You sat this one out.${wait}`;
+    else if (stake > spendable(me())) note = `Pull the lever or use the button. Lose and you'll be ${debtOf(me()) ? "deeper " : ""}in debt.`;
+    else note = stake ? "Pull the lever or use the button." : `Put chips in. You can bet up to ${limit}.`;
     $("slotNote").textContent = note;
     show("pullBtn", open);
     $("pullBtn").textContent = stake ? `Bet ${stake} and pull` : "Sit this one out";
     show("clearStakeBtn", open && stake);
-    show("closeSlotsBtn", hosting() && !spin && isLocked);
-    if (!pulling) (function frame() {
-      const s = scene === "slots" && state?.slots;
-      const id = s && (s.reels[state.you] ? state.you : Object.keys(s.reels).sort((a, b) => s.stakes[b] - s.stakes[a])[0]);
-      pulling = !!s && wheels.slots($("slotCanvas"), id ? s.reels[id] : [4, 4, 4], id ? s.spin : null, now());
-      if (pulling) requestAnimationFrame(frame);
-    })();
+    show("closeSlotsBtn", hosting() && !open && waiting.length);
+    $("lever").classList.toggle("grab", open);
+    runMachines();
   }
   $("pullBtn").onclick = () => send("pull");
+
+  // Drag the lever down. It catches near the bottom, and springs back when you let go.
+  let haul = null;
+  const mineNow = () => machines.get(state?.you);
+  $("lever").onpointerdown = (e) => {
+    const m = mineNow();
+    if (busy || haul || e.button || !m || !$("lever").classList.contains("grab")) return;
+    $("lever").setPointerCapture(e.pointerId);
+    haul = { id: e.pointerId, y: e.clientY, from: m.hand || 0 };
+    m.held = true;
+    runMachines();
+  };
+  $("lever").onpointermove = (e) => {
+    const m = mineNow();
+    if (haul?.id !== e.pointerId || !m) return;
+    const travel = ($("slotCanvas").clientWidth / 200) * (wheels.LEVER.down - wheels.LEVER.up);
+    m.hand = Math.min(1, Math.max(0, haul.from + (e.clientY - haul.y) / travel));
+    if (m.hand < 0.85 || haul.done || state?.phase !== "slots") return;
+    haul.done = true;
+    sound.lever();
+    if (state.slots.stakes[state.you]) { send("pull"); return; }
+    $("slotNote").textContent = "It's empty. Put some chips in first, or sit this one out.";
+  };
+  $("lever").onpointerup = $("lever").onpointercancel = (e) => {
+    if (haul?.id !== e.pointerId) return;
+    haul = null;
+    const m = mineNow();
+    if (!m) return;
+    const from = m.hand || 0, start = performance.now();
+    (function back() {
+      if (haul) return; // grabbed again on the way up
+      const t = Math.min(1, (performance.now() - start) / 350);
+      m.hand = from * (1 - t) ** 3;
+      if (t < 1) return requestAnimationFrame(back);
+      const ran = m.spin ? now() - m.spin.at : Infinity;
+      if (ran < 1000) return setTimeout(back, 1000 - ran); // the pull was yours: don't replay it
+      m.hand = null;
+      m.held = false;
+    })();
+  };
   $("clearStakeBtn").onclick = () => send("clearStake");
   $("closeSlotsBtn").onclick = () => send("closeSlots");
 

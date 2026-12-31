@@ -133,7 +133,6 @@ test("roulette runs its rounds, pays correctly and allows debt up to the limit",
   assert.equal(s.game.phase, "slots");
   for (let i = 0; i < RULES.slotRounds; i++) {
     Game.act(s.game, a.id, { do: "closeSlots" }, s.now);
-    Game.tick(s.game, (s.now += TIMES.slotsSpin));
     Game.tick(s.game, (s.now += TIMES.slotsRest));
   }
   assert.equal(s.game.phase, "twist");
@@ -149,7 +148,7 @@ test("roulette runs its rounds, pays correctly and allows debt up to the limit",
 test("slots: sit out, play on in debt, and get paid what the reels say", () => {
   const s = lobby(3);
   s.game.phase = "slots";
-  s.game.slots = { round: 1, stakes: {}, locked: {}, spin: null, reels: {}, results: null };
+  s.game.slots = { round: 1, stakes: {}, locked: {}, spins: {}, reels: {}, results: {}, closed: false };
   const [a, b, c] = s.game.players;
   Object.assign(a, { points: RULES.slotMin * 4 });
   Object.assign(b, { points: -100 });
@@ -160,17 +159,51 @@ test("slots: sit out, play on in debt, and get paid what the reels say", () => {
   act(b, { do: "stake", amount: RULES.slotMin });
   refused(() => act(b, { do: "stake", amount: 5 }), /up to 500/);
   refused(() => act(b, { do: "stake", amount: -5 }), /isn't a bet/);
-  for (const p of [a, b, c]) act(p, { do: "pull" });
-  const { reels, spin } = s.game.slots;
-  assert.ok(spin);
-  assert.deepEqual(Object.keys(reels), [a.id, b.id]);
+  act(a, { do: "pull" });
+  const { reels, spins } = s.game.slots;
+  assert.ok(spins[a.id], "a machine starts the moment its lever is pulled");
+  refused(() => act(a, { do: "stake", amount: 50 }), /already played/);
+  refused(() => act(a, { do: "pull" }), /already played/);
   assert.equal(a.points, 2000, "points must not change before the reels stop");
-  Game.tick(s.game, (s.now += TIMES.slotsSpin));
+  s.now += 1000;
+  act(b, { do: "pull" });
+  Game.tick(s.game, (s.now += TIMES.slotsSpin - 1000));
   assert.equal(a.points, 2000 + 2000 * Game.slotPays(reels[a.id]));
+  assert.equal(b.points, -100, "the second machine is still running");
+  Game.tick(s.game, (s.now += 1000));
   assert.equal(b.points, -100 + 500 * Game.slotPays(reels[b.id]));
+  Game.tick(s.game, (s.now += TIMES.slotsRest * 2));
+  assert.equal(s.game.slots.round, 1, "the round waits for the last player");
+  act(c, { do: "pull" });
+  assert.deepEqual(Object.keys(reels), [a.id, b.id]);
   assert.equal(c.points, 0);
   Game.tick(s.game, (s.now += TIMES.slotsRest));
   assert.equal(s.game.slots.round, 2);
+});
+
+test("slots: the host can move on, unplayed bets come back, and leavers don't hold up the round", () => {
+  const s = lobby(3);
+  s.game.phase = "slots";
+  s.game.slots = { round: 1, stakes: {}, locked: {}, spins: {}, reels: {}, results: {}, closed: false };
+  const [a, b, c] = s.game.players;
+  const act = (p, message) => Game.act(s.game, p.id, message, s.now);
+  act(a, { do: "stake", amount: 100 });
+  act(a, { do: "pull" });
+  act(b, { do: "stake", amount: 100 });
+  refused(() => act(b, { do: "closeSlots" }), /Only the host/);
+  act(a, { do: "closeSlots" });
+  refused(() => act(b, { do: "pull" }), /already played/);
+  assert.equal(s.game.slots.stakes[b.id], undefined);
+  Game.tick(s.game, (s.now += TIMES.slotsSpin));
+  assert.equal(b.points, RULES.startPoints);
+  Game.tick(s.game, (s.now += TIMES.slotsRest));
+  assert.equal(s.game.slots.round, 2);
+  act(a, { do: "pull" });
+  act(b, { do: "pull" });
+  assert.equal(s.game.timer, null);
+  Game.setOnline(s.game, c.id, false, s.now);
+  Game.tick(s.game, (s.now += TIMES.slotsRest));
+  assert.equal(s.game.slots.round, 3);
 });
 
 test("slot payouts", () => {

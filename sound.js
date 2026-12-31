@@ -259,6 +259,11 @@ const sound = (() => {
       wail.stop(t + 2.8);
     }),
     win: effect((out, t) => [330, 415, 494, 659].forEach((freq, i) => tone(out, t + i * 0.09, { freq, length: 0.45, volume: 0.17, type: "triangle", cutoff: 1800, attack: 0.012 }))),
+    lever: effect((out, t) => { // a ratchet, then a heavy thunk
+      for (let i = 0; i < 4; i++) tone(out, t + i * 0.035, { freq: 300, to: 220, length: 0.03, volume: 0.09, type: "sine", attack: 0.003 });
+      tone(out, t + 0.15, { freq: 130, to: 65, length: 0.16, volume: 0.35, type: "sine", attack: 0.004 });
+      noise(out, t + 0.15, { length: 0.05, volume: 0.1, type: "lowpass", from: 900, to: 300 });
+    }),
     lose: effect((out, t) => [311, 262, 208].forEach((freq, i) => tone(out, t + i * 0.16, { freq, to: freq * 0.94, length: 0.32, volume: 0.2, cutoff: 1100 }))),
     gavel: effect((out, t) => { for (const w of [0, 0.22]) { tone(out, t + w, { freq: 190, to: 70, length: 0.14, volume: 0.6, type: "triangle", attack: 0.002 }); noise(out, t + w, { length: 0.06, volume: 0.4, type: "bandpass", from: 1400, to: 700, q: 1 }); } }),
     power: effect((out, t) => { for (let i = 0; i < 9; i++) tone(out, t + i * 0.045, { freq: 330 * 1.19 ** i, length: 0.2, volume: 0.1, type: "square", cutoff: 3500 }); }),

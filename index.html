@@ -88,19 +88,24 @@
 
   <section id="slots" class="scene" hidden>
     <h2 id="slotRound" class="round" tabindex="-1"></h2>
-    <div class="table">
-      <canvas id="slotCanvas" class="disc" role="img" aria-label="Slot machine"></canvas>
-      <div class="bets">
+    <div class="floor">
+      <ul id="leftRow" class="machines" aria-label="Other players' machines"></ul>
+      <div class="mine">
+        <div class="cabinet">
+          <canvas id="slotCanvas" role="img" aria-label="Your slot machine"></canvas>
+          <div id="lever" title="Pull me"></div>
+        </div>
         <p id="slotNote" class="note" aria-live="polite"></p>
         <div id="slotChips" class="chips" role="group" aria-label="Add to your bet"></div>
         <div class="row">
           <button type="button" id="pullBtn" class="big"></button>
           <button type="button" id="clearStakeBtn" class="big alt">Clear bet</button>
-          <button type="button" id="closeSlotsBtn" class="plain">Pull without waiting</button>
+          <button type="button" id="closeSlotsBtn" class="plain">Go on without them</button>
         </div>
-        <ul id="pays" class="pays" aria-label="What each symbol pays"></ul>
       </div>
+      <ul id="rightRow" class="machines" aria-label="More players' machines"></ul>
     </div>
+    <ul id="pays" class="pays" aria-label="What each symbol pays"></ul>
   </section>
 
   <section id="twist" class="scene" hidden>
