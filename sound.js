@@ -1,9 +1,12 @@
 // All sound is made here with Web Audio: an original darksynth track plus the show's effects.
 // Browsers keep a page silent until the first click or key press, so it starts then.
 const sound = (() => {
-  const button = document.getElementById("soundBtn");
-  let audio, master, music, effects, hiss, synths, bassIn, echo, room;
-  let muted = false;
+  const SAVED = "javla-sound";
+  const buttons = { music: document.getElementById("musicBtn"), effects: document.getElementById("effectsBtn") };
+  const NAMES = { music: "Music", effects: "Effects" };
+  const on = { music: true, effects: true }; // what this person wants to hear
+  try { Object.assign(on, JSON.parse(localStorage.getItem(SAVED))); } catch { /* start with both on */ }
+  let audio, master, music, musicOut, effects, hiss, synths, bassIn, echo, room;
   const STEP = 60 / 126 / 4; // one sixteenth note, in seconds
 
   function setUp() {
@@ -17,7 +20,10 @@ const sound = (() => {
     effects = audio.createGain();
     music.gain.value = 0.55;
     master.gain.value = 0.85;
-    music.connect(master);
+    musicOut = audio.createGain(); // apart from the music's own level, which dips under loud effects
+    musicOut.gain.value = +on.music;
+    effects.gain.value = +on.effects;
+    music.connect(musicOut).connect(master);
     effects.connect(master);
     master.connect(limiter).connect(audio.destination);
     hiss = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
@@ -50,10 +56,12 @@ const sound = (() => {
     room.connect(wet).connect(music);
     audio.onstatechange = label;
   }
-  const playing = () => !!audio && audio.state === "running" && !muted;
   function label() {
-    button.textContent = playing() ? "Sound on" : "Sound off";
-    button.setAttribute("aria-pressed", playing());
+    for (const kind in buttons) {
+      const heard = audio?.state === "running" && on[kind];
+      buttons[kind].textContent = `${NAMES[kind]} ${heard ? "on" : "off"}`;
+      buttons[kind].setAttribute("aria-pressed", heard);
+    }
     if (audio?.state === "running" && !timer) {
       nextAt = audio.currentTime + 0.06;
       timer = setInterval(schedule, 100);
@@ -173,17 +181,18 @@ const sound = (() => {
 
   // ---------- Effects ----------
   // The very first click may land before the audio is running; its sound is queued and plays as it starts.
-  const effect = (play) => () => { if (audio && !muted) play(effects, audio.currentTime + 0.005); };
+  const effect = (play) => () => { if (audio && on.effects) play(effects, audio.currentTime + 0.005); };
 
-  button.addEventListener("click", () => {
-    if (!audio || audio.state !== "running") { muted = false; start(); }
-    else muted = !muted;
-    master.gain.setTargetAtTime(muted ? 0 : 0.85, audio.currentTime, 0.02);
+  for (const kind in buttons) buttons[kind].addEventListener("click", () => {
+    on[kind] = audio?.state === "running" ? !on[kind] : true;
+    try { localStorage.setItem(SAVED, JSON.stringify(on)); } catch { /* remembered for this visit only */ }
+    start();
+    (kind === "music" ? musicOut : effects).gain.setTargetAtTime(+on[kind], audio.currentTime, 0.02);
     label();
   });
   const firstUse = (event) => {
-    if (button.contains(event.target)) return; // the button handles itself
-    if (!muted) start();
+    if (Object.values(buttons).some((b) => b.contains(event.target))) return; // they handle themselves
+    if (on.music || on.effects) start();
     if (audio) for (const type of ["click", "keydown"]) removeEventListener(type, firstUse, true);
   };
   for (const type of ["click", "keydown"]) addEventListener(type, firstUse, true);
