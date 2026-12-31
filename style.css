@@ -143,6 +143,8 @@ main { flex: 1; display: grid; padding: clamp(1rem, 3vh, 2.5rem) 1rem; }
 #wheel { gap: 1.2rem; }
 #wheel .cat-name { font-size: clamp(1.8rem, 4.4vw, 3.4rem); }
 #wheel .big { min-width: 12em; }
+#wheelCanvas.grab { cursor: grab; touch-action: none; }
+#wheelCanvas.grab:active { cursor: grabbing; }
 
 .round-top { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.2rem; }
 .round { margin: 0; font: 400 clamp(1.4rem, 3vw, 2.2rem)/1.2 var(--display); }

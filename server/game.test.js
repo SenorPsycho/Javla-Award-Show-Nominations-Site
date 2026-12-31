@@ -69,7 +69,7 @@ test("the host can start over in the middle of a show", () => {
   assert.equal(Game.tick(s.game, s.now + 60000), false, "nothing from the old show may still run");
   assert.equal(s.game.players.length, 3);
   Game.act(s.game, s.host, { do: "start" }, s.now);
-  assert.ok(s.game.players.every((p) => p.points === 0 && !p.power));
+  assert.ok(s.game.players.every((p) => p.points === RULES.startPoints && !p.power));
 });
 
 test("everyone spins the wheel exactly once, in turn", () => {
@@ -84,15 +84,25 @@ test("everyone spins the wheel exactly once, in turn", () => {
     refused(() => Game.act(s.game, s.ids.find((x) => x !== id), { do: "spin" }, s.now), /turn/);
     Game.act(s.game, id, { do: "spin" }, s.now);
     refused(() => Game.act(s.game, id, { do: "spin" }, s.now), /busy/);
-    assert.equal(p.points, 0, "points must not change before the wheel stops");
+    assert.equal(p.points, RULES.startPoints, "points must not change before the wheel stops");
     const prize = RULES.wheel[s.game.wheel.spin.slice];
     Game.tick(s.game, (s.now += TIMES.wheelSpin));
-    if (prize === "?") assert.ok(["clear", "steal"].includes(p.power)); else assert.equal(p.points, prize);
+    if (prize === "?") assert.ok(["clear", "steal"].includes(p.power)); else assert.equal(p.points, RULES.startPoints + prize);
     spun.push(id);
     Game.tick(s.game, (s.now += TIMES.wheelRest));
   }
   assert.deepEqual([...spun].sort(), [...s.ids].sort());
   assert.equal(s.game.phase, "roulette");
+});
+
+test("the wheel turns the way it was swiped", () => {
+  for (const [way, kept] of [[-1, -1], [1, 1], [undefined, 1], ["x", 1]]) {
+    const s = lobby(2);
+    Game.act(s.game, s.host, { do: "start" }, 0);
+    Game.act(s.game, s.host, { do: "skip" }, 0);
+    Game.act(s.game, s.game.wheel.order[0], { do: "spin", way }, 0);
+    assert.equal(s.game.wheel.spin.way, kept);
+  }
 });
 
 test("roulette runs its rounds, pays correctly and allows debt up to the limit", () => {
@@ -116,7 +126,7 @@ test("roulette runs its rounds, pays correctly and allows debt up to the limit",
     Game.act(s.game, b.id, { do: "lock" }, s.now);
     const n = s.game.roulette.spin.number;
     Game.tick(s.game, (s.now += TIMES.rouletteSpin));
-    assert.equal(a.points, Game.RED.has(n) ? 100 : -100);
+    assert.equal(a.points, Game.RED.has(n) ? RULES.maxDebt : -RULES.maxDebt);
     assert.equal(b.points, 40 + (n === 17 ? 350 : -10) + (n >= 13 && n <= 24 ? 20 : -10));
     Game.tick(s.game, (s.now += TIMES.rouletteRest));
   }
@@ -141,22 +151,23 @@ test("slots: sit out, play on in debt, and get paid what the reels say", () => {
   s.game.phase = "slots";
   s.game.slots = { round: 1, stakes: {}, locked: {}, spin: null, reels: {}, results: null };
   const [a, b, c] = s.game.players;
-  Object.assign(a, { points: 200 });
+  Object.assign(a, { points: RULES.slotMin * 4 });
   Object.assign(b, { points: -100 });
+  c.points = 0;
   const act = (p, message) => Game.act(s.game, p.id, message, s.now);
-  act(a, { do: "stake", amount: 200 });
-  refused(() => act(a, { do: "stake", amount: 1 }), /up to 200/);
+  act(a, { do: "stake", amount: RULES.slotMin * 4 });
+  refused(() => act(a, { do: "stake", amount: 1 }), /up to 2000/);
   act(b, { do: "stake", amount: RULES.slotMin });
-  refused(() => act(b, { do: "stake", amount: 5 }), /up to 50/);
+  refused(() => act(b, { do: "stake", amount: 5 }), /up to 500/);
   refused(() => act(b, { do: "stake", amount: -5 }), /isn't a bet/);
   for (const p of [a, b, c]) act(p, { do: "pull" });
   const { reels, spin } = s.game.slots;
   assert.ok(spin);
   assert.deepEqual(Object.keys(reels), [a.id, b.id]);
-  assert.equal(a.points, 200, "points must not change before the reels stop");
+  assert.equal(a.points, 2000, "points must not change before the reels stop");
   Game.tick(s.game, (s.now += TIMES.slotsSpin));
-  assert.equal(a.points, 200 + 200 * Game.slotPays(reels[a.id]));
-  assert.equal(b.points, -100 + 50 * Game.slotPays(reels[b.id]));
+  assert.equal(a.points, 2000 + 2000 * Game.slotPays(reels[a.id]));
+  assert.equal(b.points, -100 + 500 * Game.slotPays(reels[b.id]));
   assert.equal(c.points, 0);
   Game.tick(s.game, (s.now += TIMES.slotsRest));
   assert.equal(s.game.slots.round, 2);

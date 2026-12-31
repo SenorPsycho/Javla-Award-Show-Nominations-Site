@@ -1,4 +1,4 @@
-// Shared pieces of the show: scenes, the steel sign, the drift and falling cash.
+// Shared pieces of the show: scenes, the steel sign, the drift and things that fall from the sky.
 const $ = (id) => document.getElementById(id);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -231,40 +231,75 @@ function drawCar(g, { x, y, turn }, scale) {
   g.restore();
 }
 
-// ---------- Cash ----------
-function cash() {
+// ---------- Falling cash and chips ----------
+// Drops things over the whole screen. draw(g, thing, t) paints one around 0,0.
+function rain({ count, seconds, delay, showing = () => true }, make, draw) {
   if (calm.matches) return;
   const canvas = $("cash");
   const g = canvas.getContext("2d");
   const w = (canvas.width = innerWidth);
   const h = (canvas.height = innerHeight);
-  const bills = Array.from({ length: 90 }, () => ({
-    x: Math.random() * w, y: -Math.random() * h * 1.1, fall: h * (0.35 + Math.random() * 0.3),
-    sway: Math.random() * 7, size: 44 + Math.random() * 26, spin: (Math.random() - 0.5) * 3
+  const things = Array.from({ length: count }, (_, i) => ({
+    x: Math.random() * w, late: Math.random() * delay, fall: h * (0.35 + Math.random() * 0.3), sway: Math.random() * 7, ...make(i)
   }));
   const start = performance.now();
+  const mine = (rain.now = {}); // a new shower replaces the last one
   requestAnimationFrame(function frame(now) {
+    if (rain.now !== mine) return;
     const t = Math.max(0, (now - start) / 1000);
     g.clearRect(0, 0, w, h);
-    if (t > 6.5) return;
-    for (const b of bills) {
+    if (t > seconds || !showing()) return;
+    for (const b of things) {
+      const y = b.fall * (t - b.late) - b.size;
+      if (y < -b.size || y > h + b.size) continue;
       g.save();
-      g.translate(b.x + Math.sin(t * 2 + b.sway) * 40, b.y + b.fall * t);
+      g.translate(b.x + Math.sin(t * 2 + b.sway) * 40, y);
       g.rotate(b.sway + b.spin * t);
       g.scale(1, Math.cos(t * 3 + b.sway));
-      g.fillStyle = "#8fd0a0";
-      g.fillRect(-b.size / 2, -b.size / 4, b.size, b.size / 2);
-      g.strokeStyle = "#1f6b46";
-      g.lineWidth = 2;
-      g.strokeRect(-b.size / 2 + 3, -b.size / 4 + 3, b.size - 6, b.size / 2 - 6);
-      g.fillStyle = "#1f6b46";
-      g.beginPath();
-      g.arc(0, 0, b.size * 0.13, 0, 7);
-      g.fill();
+      draw(g, b);
       g.restore();
     }
     requestAnimationFrame(frame);
   });
+}
+function cash() {
+  rain({ count: 90, seconds: 6.5, delay: 2.6 }, () => ({ size: 44 + Math.random() * 26, spin: (Math.random() - 0.5) * 3 }), (g, { size }) => {
+    g.fillStyle = "#8fd0a0";
+    g.fillRect(-size / 2, -size / 4, size, size / 2);
+    g.strokeStyle = "#1f6b46";
+    g.lineWidth = 2;
+    g.strokeRect(-size / 2 + 3, -size / 4 + 3, size - 6, size / 2 - 6);
+    g.fillStyle = "#1f6b46";
+    g.beginPath();
+    g.arc(0, 0, size * 0.13, 0, 7);
+    g.fill();
+  });
+}
+function chipRain() {
+  const faces = [["#c9233f", "#fff0dc"], ["#7a2bb0", "#fff0dc"], ["#1f8a5b", "#fff0dc"], ["#1a0c24", "#ffcb72"], ["#ffb35c", "#1d0b2e"]].map(([body, trim]) => {
+    const face = document.createElement("canvas"); // drawn once, then stamped
+    face.width = face.height = 160;
+    const g = face.getContext("2d");
+    const disc = (r, colour) => { g.beginPath(); g.arc(80, 80, r, 0, 7); g.fillStyle = colour; g.fill(); };
+    disc(78, "#12061b");
+    disc(75, body);
+    g.strokeStyle = trim;
+    g.lineWidth = 17;
+    for (let i = 0; i < 8; i++) { g.beginPath(); g.arc(80, 80, 66, i * Math.PI / 4 - 0.17, i * Math.PI / 4 + 0.17); g.stroke(); }
+    disc(50, trim);
+    disc(46, body);
+    g.fillStyle = trim;
+    g.font = "58px Anton, Impact, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText("J", 80, 84);
+    return face;
+  });
+  const scale = innerWidth < 720 ? 0.75 : 1;
+  rain({ count: innerWidth < 720 ? 80 : 150, seconds: 5.5, delay: 2.4, showing: () => scene === "welcome" },
+    (i) => ({ face: faces[i % 5], size: (46 + Math.random() * 44) * scale, spin: (Math.random() - 0.5) * 5, fall: innerHeight * (0.45 + Math.random() * 0.4) }),
+    (g, { face, size }) => g.drawImage(face, -size / 2, -size / 2, size, size));
+  for (let i = 0; i < 12; i++) setTimeout(() => { if (scene === "welcome") sound.chip(); }, 250 + i * 260 + Math.random() * 120);
 }
 
 document.fonts.load('700 20px "Barlow Condensed"');
