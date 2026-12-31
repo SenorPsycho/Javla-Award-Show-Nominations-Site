@@ -178,28 +178,31 @@ globalThis.JavlaGame = (() => {
     openSlots(game);
   }
   function openSlots(game) {
-    game.slots = { round: game.slots.round + 1, stakes: {}, locked: {}, spin: null, reels: {}, results: null };
+    game.slots = { round: game.slots.round + 1, stakes: {}, locked: {}, spins: {}, reels: {}, results: {}, closed: false };
     game.timer = null;
   }
-  function spinSlots(game, now) {
+  // Everyone has their own machine, which starts the moment they pull. The round is over
+  // once everybody here has pulled or sat out, and the last machine has stopped.
+  function runSlots(game, now) {
     const { slots } = game;
-    for (const p of game.players) {
-      if (!slots.locked[p.id]) delete slots.stakes[p.id]; // never locked in, so handed back
-      if (slots.stakes[p.id]) slots.reels[p.id] = [0, 1, 2].map(() => REEL[random(REEL.length)]);
-    }
-    slots.spin = { at: now, landed: false };
-    game.timer = { at: now + TIMES.slotsSpin, next: "slotsLand" };
+    if (slots.over) return;
+    const running = Object.values(slots.spins).filter((s) => !s.landed).map((s) => s.at);
+    if (running.length) game.timer = { at: Math.min(...running) + TIMES.slotsSpin, next: "slotsLand" };
+    else if (slots.closed || everyoneLocked(game, slots.locked)) {
+      slots.closed = slots.over = true;
+      game.timer = { at: now + TIMES.slotsRest, next: "nextPull" };
+    } else game.timer = null;
   }
   function slotsLand(game, now) {
     const { slots } = game;
-    slots.results = {};
-    for (const [id, reels] of Object.entries(slots.reels)) {
-      const change = slots.stakes[id] * slotPays(reels);
+    for (const [id, spin] of Object.entries(slots.spins)) {
+      if (spin.landed || now < spin.at + TIMES.slotsSpin) continue;
+      const change = slots.stakes[id] * slotPays(slots.reels[id]);
       find(game, id).points += change;
       slots.results[id] = change;
+      spin.landed = true;
     }
-    slots.spin.landed = true;
-    game.timer = { at: now + TIMES.slotsRest, next: "nextPull" };
+    runSlots(game, now);
   }
   function nextPull(game, now) {
     if (game.slots.round < RULES.slotRounds) return openSlots(game);
@@ -240,7 +243,7 @@ globalThis.JavlaGame = (() => {
   }
   function settleIfReady(game, now) {
     if (game.phase === "roulette" && !game.roulette.spin && everyoneLocked(game, game.roulette.locked)) spinRoulette(game, now);
-    if (game.phase === "slots" && !game.slots.spin && everyoneLocked(game, game.slots.locked)) spinSlots(game, now);
+    if (game.phase === "slots") runSlots(game, now);
   }
 
   // Runs whatever was due by now.
@@ -258,6 +261,7 @@ globalThis.JavlaGame = (() => {
 
   // ---------- What players can do ----------
   const need = (ok, message) => { if (!ok) refuse(message); };
+  const needMachine = (game, me) => need(game.phase === "slots" && !game.slots.closed && !game.slots.locked[me.id], "You've already played this round.");
   const ACTIONS = {
     start(game, me, _, now) {
       need(game.phase === "lobby", "The show has already started.");
@@ -316,24 +320,32 @@ globalThis.JavlaGame = (() => {
     },
     stake(game, me, { amount }) {
       const { slots } = game;
-      need(game.phase === "slots" && !slots.spin && !slots.locked[me.id], "The machine is already running.");
+      needMachine(game, me);
       need(Number.isInteger(amount) && amount > 0, "That isn't a bet.");
       const total = (slots.stakes[me.id] || 0) + amount;
       need(total <= slotLimit(me), `You can put in up to ${slotLimit(me)}.`);
       slots.stakes[me.id] = total;
     },
     clearStake(game, me) {
-      need(game.phase === "slots" && !game.slots.spin && !game.slots.locked[me.id], "The machine is already running.");
+      needMachine(game, me);
       delete game.slots.stakes[me.id];
     },
-    pull(game, me, _, now) {
-      need(game.phase === "slots" && !game.slots.spin, "The machine is already running.");
-      game.slots.locked[me.id] = true;
-      settleIfReady(game, now);
+    pull(game, me, _, now) { // with nothing in the machine, this sits the round out
+      needMachine(game, me);
+      const { slots } = game;
+      slots.locked[me.id] = true;
+      if (slots.stakes[me.id]) {
+        slots.reels[me.id] = [0, 1, 2].map(() => REEL[random(REEL.length)]);
+        slots.spins[me.id] = { at: now, landed: false };
+      }
+      runSlots(game, now);
     },
     closeSlots(game, me, _, now) {
-      need(game.phase === "slots" && !game.slots.spin, "The machine is already running.");
-      spinSlots(game, now);
+      need(game.phase === "slots" && !game.slots.closed, "This round is already over.");
+      const { slots } = game;
+      slots.closed = true;
+      for (const id of Object.keys(slots.stakes)) if (!slots.locked[id]) delete slots.stakes[id]; // never pulled, so handed back
+      runSlots(game, now);
     },
     pick(game, me, { index }, now) {
       need(game.phase === "board", "The board is closed.");

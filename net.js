@@ -78,7 +78,7 @@ const net = (() => {
           return act(p, { do: "lock" });
         },
         slots() {
-          const p = !game.slots.spin && others.find((x) => !game.slots.locked[x.id]);
+          const p = !game.slots.closed && others.find((x) => !game.slots.locked[x.id]);
           if (!p) return false;
           const amount = any([0, ...Game.RULES.chips]);
           if (amount) act(p, { do: "stake", amount });

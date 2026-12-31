@@ -1,16 +1,17 @@
-// Draws the prize wheel, the roulette wheel and the slot machine. Where they stop comes from the game;
+// Draws the prize wheel, the roulette wheel and the slot machines. Where they stop comes from the game;
 // everything here only depends on the time, so every screen shows the same spin.
 const wheels = (() => {
   const TURN = Math.PI * 2;
   const { RULES, TIMES, RED, SYMBOLS } = JavlaGame;
   const easeOut = (t) => 1 - (1 - t) ** 3.4;
-  function fit(canvas) {
+  function fit(canvas, tall = 1) {
     const size = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2)) || 300;
-    if (canvas.width !== size) canvas.width = canvas.height = size;
+    const height = Math.round(size * tall);
+    if (canvas.width !== size || canvas.height !== height) Object.assign(canvas, { width: size, height });
     const g = canvas.getContext("2d");
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.clearRect(0, 0, size, size);
-    g.translate(size / 2, size / 2);
+    g.clearRect(0, 0, size, height);
+    g.translate(size / 2, height / 2);
     g.scale(size / 200, size / 200); // from here on the wheel is 200 units wide
     return g;
   }
@@ -217,56 +218,155 @@ const wheels = (() => {
     }
   }
   const STOPS = [0.5, 0.72, 0.96].map((share) => share * (TIMES.slotsSpin - 500));
-  let stopped = 3;
-  function slots(canvas, reels, spin, now) {
-    const ran = spin ? now - spin.at : Infinity;
-    const g = fit(canvas);
+  const SHOWOFF = 2600; // how long a winning machine flashes
+  const LEVER = { x: 86, up: -52, down: 44 }; // where the ball travels, in the same units as the drawing
+  const box = (g, x, y, w, h, r, fill, line, width = 2) => {
     g.beginPath();
-    g.roundRect(-98, -72, 196, 144, 14);
-    g.fillStyle = "#c21d63";
-    g.fill();
-    g.lineWidth = 3;
-    g.strokeStyle = "#ffcb72";
-    g.stroke();
-    const moving = ran < STOPS[2];
-    for (let i = 0; i < 26; i++) { // lights along the top and bottom
+    g.roundRect(x, y, w, h, r);
+    if (fill) { g.fillStyle = fill; g.fill(); }
+    if (line) { g.lineWidth = width; g.strokeStyle = line; g.stroke(); }
+  };
+  const fade = (g, x0, y0, x1, y1, ...stops) => {
+    const paint = g.createLinearGradient(x0, y0, x1, y1);
+    stops.forEach(([at, colour]) => paint.addColorStop(at, colour));
+    return paint;
+  };
+  const say = (g, text, x, y, size, fill, most) => {
+    g.font = `${size}px Anton, Impact, sans-serif`;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillStyle = fill;
+    g.fillText(text, x, y, most);
+  };
+  // How far down the lever is after a pull: a quick haul, then the spring takes it back.
+  const leverAt = (ran) => (ran < 0 || ran > 900 ? 0 : ran < 240 ? Math.sin((ran / 240) * Math.PI / 2) : 1 - easeOut((ran - 240) / 660));
+
+  function lever(g, pull) {
+    const y = LEVER.up + (LEVER.down - LEVER.up) * pull;
+    const near = 1 + Math.sin(pull * Math.PI) * 0.25; // it swings towards you
+    box(g, 70, -16, 9, 32, 3, fade(g, 70, 0, 79, 0, [0, "#8d7f99"], [0.5, "#f4ecf7"], [1, "#6b5c78"]));
+    g.lineCap = "round";
+    for (const [width, colour] of [[7, "#4b3d58"], [4.5, "#cfc3d8"], [1.5, "#ffffff"]]) {
       g.beginPath();
-      g.arc(-85 + (i % 13) * 14.2, i < 13 ? -62 : 62, 2.6, 0, TURN);
-      g.fillStyle = (i + (moving ? Math.floor(now / 110) : 0)) % 2 ? "#fff0dc" : "#ffcb72";
+      g.moveTo(79, 0);
+      g.lineTo(LEVER.x, y);
+      g.lineWidth = width;
+      g.strokeStyle = colour;
+      g.stroke();
+    }
+    g.beginPath();
+    g.arc(79, 0, 6.5, 0, TURN);
+    g.fillStyle = "#cfc3d8";
+    g.fill();
+    const ball = g.createRadialGradient(LEVER.x - 3, y - 4, 1, LEVER.x, y, 10.5 * near);
+    [[0, "#ffd0d6"], [0.25, "#ff4060"], [1, "#8d0f2c"]].forEach(([at, colour]) => ball.addColorStop(at, colour));
+    g.beginPath();
+    g.arc(LEVER.x, y, 10 * near, 0, TURN);
+    g.fillStyle = ball;
+    g.fill();
+  }
+
+  // One slot machine. It answers whether it is still moving, so nobody redraws it for nothing.
+  // m: reels, last (what the reels showed before), spin, won, screen (the text on its
+  // display), hand (how far down your hand has the lever, or null), aloud (makes sound)
+  function slots(canvas, m, now) {
+    const { spin } = m;
+    const ran = spin ? now - spin.at : Infinity;
+    const moving = ran < STOPS[2];
+    const party = m.won > 0 && !!spin?.landed && ran < TIMES.slotsSpin + SHOWOFF;
+    const step = Math.floor(now / (party ? 90 : 130));
+    const g = fit(canvas, 1.2);
+
+    // Cabinet: sides, foot and front
+    box(g, -92, 104, 166, 14, 4, "#12061d");
+    box(g, -90, -84, 162, 196, 10, fade(g, -90, 0, 72, 0, [0, "#5d0c35"], [0.08, "#d92a72"], [0.5, "#f0478c"], [0.92, "#c21d63"], [1, "#4b092b"]), "#ffcb72", 2.5);
+
+    // The lit sign on top
+    box(g, -84, -117, 150, 40, 16, fade(g, 0, -117, 0, -77, [0, "#3b1658"], [1, "#1d0b2e"]), "#ffcb72", 2.5);
+    say(g, "J\u00c4VLA", -9, -95, 21, party && step % 2 ? "#ffffff" : fade(g, -45, 0, 27, 0, [0, "#ff4f93"], [0.5, "#ff9d5c"], [1, "#ffcb72"]));
+    for (let i = 0; i < 26; i++) {
+      const top = i < 13;
+      g.beginPath();
+      g.arc(-69 + (i % 13) * 10, top ? -112 : -82, 1.9, 0, TURN);
+      g.fillStyle = (i + (moving || party ? step : 0)) % (party ? 2 : 3) ? "#8f5a3c" : "#fff3c4";
       g.fill();
     }
+
+    // Chrome frame and reels
+    box(g, -82, -70, 146, 92, 7, fade(g, 0, -70, 0, 22, [0, "#fbf7ff"], [0.35, "#8d7f99"], [0.55, "#e9e0ef"], [1, "#6b5c78"]));
+    box(g, -77, -65, 136, 82, 4, "#12061d");
     for (let r = 0; r < 3; r++) {
       g.save();
-      g.beginPath();
-      g.roundRect(-88 + r * 60, -50, 56, 100, 5);
-      g.fillStyle = "#fff0dc";
-      g.fill();
+      box(g, -74.5 + r * 44.5, -62, 42, 76, 3, "#fff0dc");
       g.clip();
-      g.translate(-60 + r * 60, 0);
-      const left = Math.max(0, STOPS[r] - ran) / 1000;
+      g.translate(-53.5 + r * 44.5, -24);
+      const old = ran < 200; // the lever is still on its way down
+      const left = old ? 0 : Math.max(0, STOPS[r] - ran) / 1000;
       const travel = spin ? left * 11 + Math.max(0, left - 0.4) * 5 : 0; // symbols still to pass
       const near = Math.round(travel);
       for (let k = near - 2; k <= near + 2; k++) {
         g.save();
-        g.translate(0, (travel - k) * 54);
-        symbol(g, k === 0 ? reels[r] : STRIP[(((k + r * 3) % 8) + 8) % 8]);
+        g.translate(0, (travel - k) * 41);
+        g.scale(0.78, 0.78);
+        symbol(g, k === 0 ? (old ? m.last : m.reels)[r] : STRIP[(((k + r * 3) % 8) + 8) % 8]);
         g.restore();
       }
-      const shade = g.createLinearGradient(0, -50, 0, 50);
-      for (const [at, a] of [[0, 0.75], [0.3, 0], [0.7, 0], [1, 0.75]]) shade.addColorStop(at, `rgba(29, 11, 46, ${a})`);
-      g.fillStyle = shade;
-      g.fillRect(-30, -50, 60, 100);
+      g.fillStyle = fade(g, 0, -38, 0, 38, [0, "rgba(29, 11, 46, .85)"], [0.32, "rgba(29, 11, 46, 0)"], [0.68, "rgba(29, 11, 46, 0)"], [1, "rgba(29, 11, 46, .85)"]);
+      g.fillRect(-21, -38, 42, 76);
       g.restore();
     }
-    g.lineWidth = 1.5;
-    g.strokeStyle = "#ffffffb0";
+    g.fillStyle = "#ff4060"; // the pay line
+    g.fillRect(-77, -24.6, 136, 1.2);
+    for (const [x, way] of [[-78, 1], [60, -1]]) {
+      g.beginPath();
+      g.moveTo(x, -30);
+      g.lineTo(x + 7 * way, -24);
+      g.lineTo(x, -18);
+      g.fill();
+    }
+
+    // Display
+    box(g, -77, 27, 136, 19, 3, "#12061d", "#ffcb72", 1);
+    say(g, m.screen, -9, 37.2, 12.5, party ? (step % 2 ? "#ffffff" : "#7dffb0") : m.won < 0 && spin?.landed ? "#ff8fa3" : "#ffb35c", 128);
+
+    // Button deck, sticking out towards you
     g.beginPath();
-    for (const y of [-27, 27]) { g.moveTo(-90, y); g.lineTo(90, y); }
-    g.stroke();
+    g.moveTo(-88, 52); g.lineTo(70, 52); g.lineTo(76, 68); g.lineTo(-94, 68);
+    g.closePath();
+    g.fillStyle = fade(g, 0, 52, 0, 68, [0, "#3b1658"], [1, "#7a2bb0"]);
+    g.fill();
+    box(g, -94, 68, 170, 5, 2, "#ffcb72");
+    ["#ffcb72", "#fff0dc", "#ff4f93", "#fff0dc", "#ffcb72"].forEach((colour, i) => {
+      g.beginPath();
+      g.ellipse(-61 + i * 26, 60, 8, 4, 0, 0, TURN);
+      g.fillStyle = colour;
+      g.fill();
+    });
+
+    // Tray, which fills up after a win
+    box(g, -62, 79, 106, 24, 10, "#12061d", "#cfc3d8", 2.5);
+    if (m.won > 0 && spin?.landed) {
+      g.save();
+      box(g, -60, 81, 102, 20, 8);
+      g.clip();
+      for (let i = 0; i < 22; i++) {
+        const row = i < 12 ? 0 : 1;
+        g.beginPath();
+        g.ellipse(-56 + (row ? i - 11.5 : i) * 8.6, 98 - row * 5, 6, 3.4, 0, 0, TURN);
+        g.fillStyle = PRIZE_COLOURS[(i * 3) % 4];
+        g.fill();
+        g.lineWidth = 0.8;
+        g.strokeStyle = "#fff0dc";
+        g.stroke();
+      }
+      g.restore();
+    }
+    lever(g, m.hand ?? leverAt(ran));
+
     const done = STOPS.filter((at) => ran >= at).length;
-    if (spin && done > stopped) sound.chip();
-    stopped = done;
-    return moving;
+    if (m.aloud && spin && done > (m.done ?? 3)) sound.chip();
+    m.done = done;
+    return ran < STOPS[2] || party;
   }
-  return { prize, roulette, slots, symbol, colourOf };
+  return { prize, roulette, slots, LEVER, symbol, colourOf };
 })();
