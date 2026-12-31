@@ -114,13 +114,13 @@ const sound = (() => {
     source.stop(at + length + 0.02);
   }
 
-  // One clay chip landing on another: a tiny click, then a few high, uneven rings that die at once.
+  // One chip landing on another: a soft, dull clack. Kept low, because anything
+  // sharp around 3 kHz hurts when dozens of them land together.
   function clack(out, at, volume) {
-    const pitch = 2300 + Math.random() * 1500;
-    noise(out, at, { length: 0.014, volume: volume * 0.9, type: "bandpass", from: pitch * 1.9, q: 0.8 });
-    for (const [ratio, level, length] of [[1, 0.55, 0.045], [1.58, 0.4, 0.032], [2.43, 0.25, 0.022]]) {
-      tone(out, at, { freq: pitch * ratio, length, volume: volume * level, type: "sine", attack: 0.001 });
-    }
+    const pitch = 620 + Math.random() * 330;
+    noise(out, at, { length: 0.03, volume: volume * 0.5, type: "lowpass", from: 1500, to: 500 });
+    tone(out, at, { freq: pitch, to: pitch * 0.8, length: 0.06, volume: volume * 0.55, type: "sine", attack: 0.003 });
+    tone(out, at, { freq: pitch * 1.7, length: 0.035, volume: volume * 0.2, type: "sine", attack: 0.003 });
   }
 
   // ---------- Music: 24 bars in E minor, 126 beats a minute ----------
@@ -189,6 +189,7 @@ const sound = (() => {
   }
 
   // ---------- Effects ----------
+  let ticked = 0;
   // The very first click may land before the audio is running; its sound is queued and plays as it starts.
   const effect = (play) => () => { if (audio && on.effects) play(effects, audio.currentTime + 0.005); };
 
@@ -218,14 +219,20 @@ const sound = (() => {
       noise(out, t, { length: 1.2, volume: 0.9, type: "bandpass", from: 2300, to: 1300, q: 7 });
       tone(out, t, { freq: 70, to: 150, length: 1.3, volume: 0.3, cutoff: 500 });
     }),
-    tick: effect((out, t) => tone(out, t, { freq: 1500, to: 900, length: 0.035, volume: 0.16, type: "square" })),
-    chip: effect((out, t) => { clack(out, t, 0.5); clack(out, t + 0.03 + Math.random() * 0.02, 0.28); }),
+    // The wheel's pegs and the roulette ball: a quiet wooden tock. A fast wheel passes
+    // dozens of pegs a second, so most are skipped rather than run into a buzz.
+    tick: effect((out, t) => {
+      if (t - ticked < 0.085) return;
+      ticked = t;
+      tone(out, t, { freq: 360, to: 230, length: 0.045, volume: 0.13, type: "sine", attack: 0.003 });
+      noise(out, t, { length: 0.018, volume: 0.05, type: "lowpass", from: 1200, to: 500 });
+    }),
+    chip: effect((out, t) => { clack(out, t, 0.3); clack(out, t + 0.05 + Math.random() * 0.02, 0.16); }),
     // A shower of chips: thick at first, then the last few settling
     chips: (count) => effect((out, t) => {
       for (let i = 0; i < count; i++) {
         const at = t + 2.7 * Math.random() ** 1.5;
-        clack(out, at, 0.14 + Math.random() * 0.3);
-        if (Math.random() < 0.5) clack(out, at + 0.025 + Math.random() * 0.04, 0.1 + Math.random() * 0.1);
+        clack(out, at, 0.08 + Math.random() * 0.14);
       }
     })(),
     siren: effect((out, t) => {
@@ -251,7 +258,7 @@ const sound = (() => {
       wail.start(t);
       wail.stop(t + 2.8);
     }),
-    win: effect((out, t) => [659, 831, 988, 1319].forEach((freq, i) => tone(out, t + i * 0.08, { freq, length: 0.35, volume: 0.16, type: "square", cutoff: 3000 }))),
+    win: effect((out, t) => [330, 415, 494, 659].forEach((freq, i) => tone(out, t + i * 0.09, { freq, length: 0.45, volume: 0.17, type: "triangle", cutoff: 1800, attack: 0.012 }))),
     lose: effect((out, t) => [311, 262, 208].forEach((freq, i) => tone(out, t + i * 0.16, { freq, to: freq * 0.94, length: 0.32, volume: 0.2, cutoff: 1100 }))),
     gavel: effect((out, t) => { for (const w of [0, 0.22]) { tone(out, t + w, { freq: 190, to: 70, length: 0.14, volume: 0.6, type: "triangle", attack: 0.002 }); noise(out, t + w, { length: 0.06, volume: 0.4, type: "bandpass", from: 1400, to: 700, q: 1 }); } }),
     power: effect((out, t) => { for (let i = 0; i < 9; i++) tone(out, t + i * 0.045, { freq: 330 * 1.19 ** i, length: 0.2, volume: 0.1, type: "square", cutoff: 3500 }); }),
