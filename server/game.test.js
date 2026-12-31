@@ -145,6 +145,25 @@ test("roulette runs its rounds, pays correctly and allows debt up to the limit",
   assert.equal(a.points, 0);
 });
 
+test("roulette: the betting clock spins one number for the whole table, and chips on it count", () => {
+  const s = lobby(2);
+  const [a, b] = s.game.players;
+  s.game.phase = "wheel";
+  s.game.wheel = { order: [a.id], turn: 0, spin: { slice: 0, offset: 0 }, rest: 0 };
+  s.game.timer = { at: s.now, next: "nextTurn" };
+  Game.tick(s.game, s.now);
+  Game.act(s.game, a.id, { do: "bet", spot: "red", amount: 50 }, s.now);
+  const seen = () => [a, b].map((p) => Game.view(s.game, p.id, s.now).roulette);
+  for (const v of seen()) assert.deepEqual([v.bets[a.id], v.ends], [{ red: 50 }, s.now + TIMES.betting]);
+  Game.tick(s.game, (s.now += TIMES.betting));
+  const [x, y] = seen();
+  assert.ok(x.spin);
+  assert.deepEqual(x.spin, y.spin);
+  const before = a.points;
+  Game.tick(s.game, (s.now += TIMES.rouletteSpin));
+  assert.equal(a.points - before, Game.RED.has(x.spin.number) ? 50 : -50);
+});
+
 test("slots: sit out, play on in debt, and get paid what the reels say", () => {
   const s = lobby(3);
   s.game.phase = "slots";

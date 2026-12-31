@@ -153,6 +153,7 @@ const party = (() => {
     $("tally").replaceChildren(...[...state.players].sort((a, b) => b.points - a.points).map((p) => {
       const li = el("li", undefined, [p.id === state.you && "me", !p.online && "away", debtOf(p) && "owes"].filter(Boolean).join(" "));
       const name = el("span", p.name, "who");
+      if (phase === "roulette") name.prepend(pin(p), " ");
       if (p.mystery) { const badge = el("b", "?", "badge"); badge.title = "Holds a surprise"; name.append(" ", badge); }
       li.append(name, el("span", status(p), "doing"), el("b", signed(p.points), "points"));
       return li;
@@ -372,9 +373,26 @@ const party = (() => {
     b.onclick = () => { chip = value; roulette(state); };
     $("chips").append(b);
   }
+  // One table for the whole room: your chips are gold, everyone else has a colour of their own.
+  const COLOURS = ["#4fc3f7", "#ff7043", "#81c784", "#ba9bff", "#f48fb1", "#4db6ac", "#dce775", "#ff8a80", "#90a4ae", "#7986cb", "#a1887f", "#aed581", "#e57cd8", "#80deea", "#ffab91"];
+  const pin = (p) => {
+    const dot = el("i", [...p.name][0].toUpperCase(), "pin");
+    dot.style.background = p.id === state.you ? "var(--sun)" : COLOURS[((Number(p.id.slice(1)) || 1) - 1) % COLOURS.length];
+    return dot;
+  };
+  function betClock() {
+    const ends = scene === "roulette" && state?.roulette?.ends;
+    if (!ends) { $("betClock").textContent = ""; return; }
+    const left = Math.max(0, Math.ceil((ends - now()) / 1000));
+    $("betClock").textContent = `${left}s to bet`;
+    $("betClock").classList.toggle("hurry", left <= 10);
+  }
+  setInterval(betClock, 250);
   let rolling = false;
   function roulette(before) {
-    const { round, history, spin, results, locked, mine } = state.roulette;
+    const { round, history, spin, results, locked, bets } = state.roulette;
+    const mine = bets[state.you] || {};
+    betClock();
     const stake = sum(mine);
     const isLocked = locked.includes(state.you);
     const room = me().points + RULES.maxDebt - stake;
@@ -385,8 +403,16 @@ const party = (() => {
       const amount = mine[b.dataset.spot];
       b.disabled = !open || room < chip;
       b.classList.toggle("hit", !!spin?.landed && JavlaGame.SPOTS[b.dataset.spot][0](spin.number));
-      b.querySelector(".stake")?.remove();
+      b.querySelectorAll(".stake, .pins").forEach((old) => old.remove());
       if (amount) b.append(el("span", amount, "stake"));
+      const others = state.players.filter((p) => p.id !== state.you && bets[p.id]?.[b.dataset.spot]);
+      b.title = others.map((p) => `${p.name}: ${bets[p.id][b.dataset.spot]}`).join(", ");
+      if (!others.length) continue;
+      const pins = el("span", undefined, "pins");
+      const most = others.length > 3 ? 2 : 3;
+      pins.append(...others.slice(0, most).map(pin));
+      if (others.length > most) pins.append(el("i", `+${others.length - most}`, "pin more"));
+      b.append(pins);
     }
     for (const b of $("chips").children) {
       b.setAttribute("aria-pressed", +b.textContent === chip);

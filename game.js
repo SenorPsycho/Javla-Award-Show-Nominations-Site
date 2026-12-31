@@ -15,7 +15,7 @@ globalThis.JavlaGame = (() => {
     maxDebt: 1000, // how far below zero a roulette bet may take you
     chips: [50, 100, 250, 500]
   };
-  const TIMES = { welcome: 17000, wheelSpin: 6500, wheelRest: 3500, rouletteSpin: 8000, rouletteRest: 5000, slotsSpin: 5500, slotsRest: 4500, twist: 13000, auction: 30000, lastCall: 10000 };
+  const TIMES = { welcome: 17000, wheelSpin: 6500, wheelRest: 3500, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, slotsSpin: 5500, slotsRest: 4500, twist: 13000, auction: 30000, lastCall: 10000 };
   const POWERS = ["clear", "steal"];
   const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
   // What each bet covers and what it pays on top of the stake
@@ -128,7 +128,7 @@ globalThis.JavlaGame = (() => {
     wheel.spin.landed = true;
     game.timer = { at: now + TIMES.wheelRest, next: "nextTurn" };
   }
-  function nextTurn(game) {
+  function nextTurn(game, now) {
     const { wheel } = game;
     wheel.rest = wheel.spin.slice;
     wheel.restOffset = wheel.spin.offset;
@@ -138,17 +138,16 @@ globalThis.JavlaGame = (() => {
     if (wheel.turn >= wheel.order.length) {
       game.phase = "roulette";
       game.roulette = { round: 0, history: [] };
-      openBets(game);
+      openBets(game, now);
     }
   }
-  function openBets(game) {
+  function openBets(game, now) {
     Object.assign(game.roulette, { round: game.roulette.round + 1, bets: {}, locked: {}, spin: null, results: null });
-    game.timer = null;
+    game.timer = { at: now + TIMES.betting, next: "spinRoulette" };
   }
+  // No more bets: whatever is on the table counts, locked in or not.
   function spinRoulette(game, now) {
     const { roulette } = game;
-    // Bets that were never locked in are handed back.
-    for (const p of game.players) if (!roulette.locked[p.id]) delete roulette.bets[p.id];
     roulette.spin = { number: random(37), at: now, landed: false };
     game.timer = { at: now + TIMES.rouletteSpin, next: "rouletteLands" };
   }
@@ -172,7 +171,7 @@ globalThis.JavlaGame = (() => {
     game.timer = { at: now + TIMES.rouletteRest, next: "nextRound" };
   }
   function nextRound(game, now) {
-    if (game.roulette.round < RULES.rounds) return openBets(game);
+    if (game.roulette.round < RULES.rounds) return openBets(game, now);
     game.phase = "slots";
     game.slots = { round: 0 };
     openSlots(game);
@@ -247,7 +246,7 @@ globalThis.JavlaGame = (() => {
   }
 
   // Runs whatever was due by now.
-  const STEPS = { wheel: startWheel, wheelLands, nextTurn, rouletteLands, nextRound, slotsLand, nextPull, openBoard, hammer };
+  const STEPS = { wheel: startWheel, wheelLands, nextTurn, spinRoulette, rouletteLands, nextRound, slotsLand, nextPull, openBoard, hammer };
   function tick(game, now) {
     let changed = false;
     while (game.timer && now >= game.timer.at) {
@@ -446,7 +445,7 @@ globalThis.JavlaGame = (() => {
       slots: phase === "slots" ? { ...slots, locked: Object.keys(slots.locked) } : null,
       roulette: phase === "roulette" ? {
         round: roulette.round, history: roulette.history, spin: roulette.spin, results: roulette.results,
-        locked: Object.keys(roulette.locked), mine: roulette.bets[id] || {},
+        locked: Object.keys(roulette.locked), bets: roulette.bets, ends: roulette.spin ? null : game.timer?.at ?? null,
         stakes: Object.fromEntries(Object.entries(roulette.bets).map(([p, bets]) => [p, sum(bets)]))
       } : null,
       award: ["auction", "sold", "reveal"].includes(phase) ? { index: award.index, totals: award.totals, last: award.last, ends: phase === "auction" ? game.timer.at : null } : null
