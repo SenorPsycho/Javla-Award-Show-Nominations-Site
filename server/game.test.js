@@ -304,12 +304,27 @@ test("steal takes someone's whole bid, once", () => {
   s.game.players[2].power = "steal";
   bid(s, 0, 0, 50);
   bid(s, 1, 1, 10);
-  refused(() => Game.act(s.game, s.ids[2], { do: "steal", id: s.ids[0] }, s.now), /closes/);
   close(s);
   Game.act(s.game, s.ids[2], { do: "steal", id: s.ids[0] }, s.now);
   refused(() => Game.act(s.game, s.ids[2], { do: "steal", id: s.ids[1] }, s.now), /don't have/);
   assert.equal(result(s).winner, "Player 3");
   assert.deepEqual(s.game.players.map((p) => p.points), [0, 10, 0]);
+});
+
+test("both powers work while the bidding is open", () => {
+  const s = lobby(3);
+  toAuction(s, [50, -10, 0]);
+  s.game.players[1].power = "clear";
+  s.game.players[2].power = "steal";
+  bid(s, 0, 0, 50);
+  s.now = s.game.timer.at - 1000;
+  Game.act(s.game, s.ids[1], { do: "clearDebt", id: s.ids[1] }, s.now);
+  assert.equal(s.game.players[1].points, 0);
+  Game.act(s.game, s.ids[2], { do: "steal", id: s.ids[0] }, s.now);
+  assert.equal(s.game.award.totals[s.ids[2]], 50);
+  assert.equal(s.game.timer.at, s.now + TIMES.lastCall, "a steal leaves time to answer it");
+  close(s);
+  assert.equal(result(s).winner, "Player 3");
 });
 
 test("clear debt works on anyone in debt, once", () => {

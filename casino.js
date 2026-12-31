@@ -97,7 +97,15 @@ const casino = (() => {
     draw(c.getContext("2d"), w, h);
     return c;
   };
-  const drawPage = () => drawRoom(fit(room), room.width, room.height);
+  // The room behind the page: the casino, or later the auction house (see extraction.js)
+  const rooms = { casino: drawRoom };
+  let place = "casino";
+  const drawPage = () => rooms[place](fit(room), room.width, room.height);
+  function enter(next) {
+    if (next === place) return;
+    place = next;
+    drawPage();
+  }
   drawPage();
   addEventListener("resize", drawPage);
 
@@ -370,5 +378,5 @@ const casino = (() => {
       requestAnimationFrame(frame);
     });
   }
-  return { crash };
+  return { crash, enter, tools: { linear, glow, seeded, sheet, fit, drawRoom, room: rooms } };
 })();

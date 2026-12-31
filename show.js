@@ -15,6 +15,7 @@ let scene = "opening";
 function go(next) {
   const changed = scene !== next;
   scene = next;
+  if (next !== "twist") casino.enter(["board", "auction", "stage", "finale"].includes(next) ? "auction" : "casino");
   for (const s of SCENES) $(s).hidden = s !== next;
   document.body.classList.toggle("in-casino", next !== "opening");
   document.body.classList.toggle("playing", next !== "opening" && next !== "welcome");

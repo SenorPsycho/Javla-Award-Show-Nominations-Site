@@ -162,7 +162,7 @@ const party = (() => {
     const secret = !power && me().mystery;
     show("powerCard", power || secret);
     $("powerName").textContent = secret ? "You have a surprise." : power === "clear" ? "Clear debt." : "Steal a bid.";
-    $("powerText").textContent = secret ? "It'll be revealed at the end." : power === "clear" ? "Wipe out one person's debt, or your own." : "When the bidding closes, take someone's whole bid as your own.";
+    $("powerText").textContent = secret ? "It'll be revealed at the end." : power === "clear" ? "Wipe out one person's debt, or your own." : "During an auction, take someone's whole bid as your own.";
     show("powerBtn", power === "clear");
     $("powerBtn").disabled = !state.players.some(debtOf) || phase === "reveal";
     show("takeHostBtn", !player(state.host)?.online);
@@ -261,19 +261,30 @@ const party = (() => {
   $("skipBtn").onclick = () => send("skip");
 
   // ---------- The twist ----------
-  const TWISTS = [0, 3.2, 8];
+  // Seconds after it starts. Between the first two, a helicopter takes everyone to the auction house.
+  const LIFT = 3.2;
+  const TWISTS = [0, LIFT + extraction.SECONDS, LIFT + extraction.SECONDS + 4];
   function twist() {
     const { power } = state;
     $("twistPower").textContent = !power ? "" : power === "clear" ? "And your surprise: you can clear one person's debt, or your own." : "And your surprise: you can steal someone's whole bid, once.";
     const beats = [...document.querySelectorAll("#twist .beat")];
-    let playing = -1;
+    let playing = -1, lifted = calm.matches;
     const started = state.since;
+    const going = () => scene === "twist" && state?.since === started;
+    const clock = () => (now() - started) / 1000 - LIFT;
+    const people = state.players.map((p) => ({ name: p.name, colour: colourOf(p) }));
     (function frame() {
-      if (scene !== "twist" || state?.since !== started) return;
+      if (!going()) return;
+      if (!lifted && clock() >= 0) {
+        lifted = true;
+        if (clock() < extraction.SECONDS - 0.5) extraction.play({ people, clock, going, done: () => casino.enter("auction") });
+      }
+      casino.enter(clock() < extraction.SECONDS ? "casino" : "auction");
       const beat = Math.max(0, TWISTS.findLastIndex((at) => (now() - started) / 1000 >= at));
       if (beat !== playing) {
         playing = beat;
         beats.forEach((b, i) => { b.hidden = i !== beat; });
+        if (beat === 1) sound.gavel();
         (beat === 1 ? sound.fanfare : sound.shot)();
       }
       requestAnimationFrame(frame);
@@ -375,9 +386,10 @@ const party = (() => {
   }
   // One table for the whole room: your chips are gold, everyone else has a colour of their own.
   const COLOURS = ["#4fc3f7", "#ff7043", "#81c784", "#ba9bff", "#f48fb1", "#4db6ac", "#dce775", "#ff8a80", "#90a4ae", "#7986cb", "#a1887f", "#aed581", "#e57cd8", "#80deea", "#ffab91"];
+  const colourOf = (p) => (p.id === state.you ? "#ffcb72" : COLOURS[((Number(p.id.slice(1)) || 1) - 1) % COLOURS.length]);
   const pin = (p) => {
     const dot = el("i", [...p.name][0].toUpperCase(), "pin");
-    dot.style.background = p.id === state.you ? "var(--sun)" : COLOURS[((Number(p.id.slice(1)) || 1) - 1) % COLOURS.length];
+    dot.style.background = colourOf(p);
     return dot;
   };
   function betClock() {
@@ -687,7 +699,7 @@ const party = (() => {
       r.bid.disabled = raiseNow() > have;
       r.bid.textContent = `Bid ${raiseNow()}`;
       r.bid.setAttribute("aria-label", `Bid ${raiseNow()} for ${p.name}`);
-      r.take.hidden = open || state.power !== "steal" || p.id === state.you || !total;
+      r.take.hidden = state.power !== "steal" || p.id === state.you || !total;
     }
     for (const b of $("bidChips").children) b.setAttribute("aria-pressed", String(b.textContent === String(raise)));
     show("bidChips", open && have);
