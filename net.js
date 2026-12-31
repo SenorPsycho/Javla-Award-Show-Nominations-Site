@@ -85,19 +85,14 @@ const net = (() => {
           return act(p, { do: "pull" });
         },
         auction() {
-          const { totals, bids } = game.award;
+          const { index, top } = game.award;
           const p = any(others);
           if (p.power === "clear" && Game.debtOf(p)) return act(p, { do: "clearDebt", id: p.id });
-          const amount = any(Game.RULES.chips);
-          const spent = Game.sum(bids[p.id]);
-          const top = Math.max(0, ...Object.values(totals));
-          if (Math.random() < 0.4 || spent + amount > (spent + Game.spendable(p)) * 0.6 || totals[p.id] === top && top) return false;
-          return act(p, { do: "bid", on: Math.random() < 0.85 ? p.id : any(game.players).id, amount });
-        },
-        sold() {
-          const thief = others.find((x) => x.power === "steal");
-          const target = thief && game.players.find((x) => x !== thief && game.award.totals[x.id] > 0);
-          return target && Math.random() < 0.3 && act(thief, { do: "steal", id: target.id });
+          if (top && top.owner !== p.id && p.power === "steal" && top.amount >= Game.debtOf(p) && Math.random() < 0.15) return act(p, { do: "steal" });
+          if (p.wants?.index !== index) p.wants = { index, most: Math.random() ** 1.4 * p.points }; // how badly they want this one
+          const amount = (top?.amount || 0) + any([50, 50, 100, 100, 250]);
+          if (Math.random() < 0.45 || top?.owner === p.id || amount > p.wants.most) return false;
+          return act(p, { do: "bid", on: p.id, amount });
         }
       }[game.phase]?.();
       if (moved) changed();

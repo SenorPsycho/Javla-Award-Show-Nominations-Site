@@ -25,10 +25,9 @@ export class Lobby extends DurableObject {
       this.game = (await ctx.storage.get("game")) || null;
       if (!this.game) return;
       if (this.game.phase === "lobby") this.game.categories = Game.freshAwards(globalThis.JAVLA_AWARDS); // the list may have changed
-      const { phase, slots } = this.game;
-      if (phase === "slots" && !slots.spins) { // saved before everyone had their own machine: replay the round
-        this.game.slots = { round: slots.round, stakes: {}, locked: {}, spins: {}, reels: {}, results: {}, closed: false };
-        this.game.timer = null;
+      if (this.game.version !== Game.VERSION) { // saved under older rules: back to the lobby, with everyone still in it
+        const { code, host, players, nextId } = this.game;
+        this.game = { ...Game.create(code, globalThis.JAVLA_AWARDS), host, players, nextId };
       }
       // After a restart, only people with a live connection are really here.
       const here = new Set(ctx.getWebSockets().map((ws) => ws.deserializeAttachment()?.id));

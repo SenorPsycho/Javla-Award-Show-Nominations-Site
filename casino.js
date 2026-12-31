@@ -104,6 +104,7 @@ const casino = (() => {
   function enter(next) {
     if (next === place) return;
     place = next;
+    document.body.dataset.room = next;
     drawPage();
   }
   drawPage();
