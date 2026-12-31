@@ -239,7 +239,7 @@ function rain({ count, seconds, delay, showing = () => true }, make, draw) {
   const g = canvas.getContext("2d");
   const w = (canvas.width = innerWidth);
   const h = (canvas.height = innerHeight);
-  const things = Array.from({ length: count }, (_, i) => ({
+  const things = Array.from({ length: Math.round(count) }, (_, i) => ({
     x: Math.random() * w, late: Math.random() * delay, fall: h * (0.35 + Math.random() * 0.3), sway: Math.random() * 7, ...make(i)
   }));
   const start = performance.now();
@@ -275,7 +275,18 @@ function cash() {
     g.fill();
   });
 }
-function chipRain() {
+// A losing spin: the colour drains out of the wheel while police lights sweep the room.
+let bust;
+function busted() {
+  sound.siren();
+  clearTimeout(bust);
+  document.body.classList.add("busted");
+  bust = setTimeout(() => document.body.classList.remove("busted"), 3200);
+}
+// The bigger the prize, the heavier the rain.
+function chipRain(prize) {
+  sound.win();
+  sound.chips(Math.min(70, 22 + prize / 22));
   const faces = [["#c9233f", "#fff0dc"], ["#7a2bb0", "#fff0dc"], ["#1f8a5b", "#fff0dc"], ["#1a0c24", "#ffcb72"], ["#ffb35c", "#1d0b2e"]].map(([body, trim]) => {
     const face = document.createElement("canvas"); // drawn once, then stamped
     face.width = face.height = 160;
@@ -295,11 +306,10 @@ function chipRain() {
     g.fillText("J", 80, 84);
     return face;
   });
-  const scale = innerWidth < 720 ? 0.75 : 1;
-  rain({ count: innerWidth < 720 ? 80 : 150, seconds: 5.5, delay: 2.4, showing: () => scene === "welcome" },
-    (i) => ({ face: faces[i % 5], size: (46 + Math.random() * 44) * scale, spin: (Math.random() - 0.5) * 5, fall: innerHeight * (0.45 + Math.random() * 0.4) }),
+  const small = innerWidth < 720 ? 0.65 : 1;
+  rain({ count: Math.min(220, 50 + prize / 7) * small, seconds: 3.4, delay: 1.5, showing: () => scene === "wheel" },
+    (i) => ({ face: faces[i % 5], size: (46 + Math.random() * 44) * (small + 0.1), spin: (Math.random() - 0.5) * 5, fall: innerHeight * (0.65 + Math.random() * 0.5) }),
     (g, { face, size }) => g.drawImage(face, -size / 2, -size / 2, size, size));
-  for (let i = 0; i < 12; i++) setTimeout(() => { if (scene === "welcome") sound.chip(); }, 250 + i * 260 + Math.random() * 120);
 }
 
 document.fonts.load('700 20px "Barlow Condensed"');
