@@ -53,8 +53,7 @@
     <div class="beat"><p class="beat-title">Tonight's players</p><ul id="rollCall" class="roll"></ul></div>
     <div class="beat"><ol class="rules">
       <li><b>Spin</b> One wheel. One spin each.</li>
-      <li><b>Gamble</b> Seven rounds of roulette. You can go into debt.</li>
-      <li><b>Vote</b> Spend your points on who deserves each award.</li>
+      <li><b>Gamble</b> Three rounds of roulette, then three on the slots. You can go into debt.</li>
     </ol></div>
     <button type="button" id="skipBtn" class="plain">Skip intro</button>
   </section>
@@ -86,20 +85,50 @@
     </div>
   </section>
 
+  <section id="slots" class="scene" hidden>
+    <h2 id="slotRound" class="round" tabindex="-1"></h2>
+    <div class="table">
+      <canvas id="slotCanvas" class="disc" role="img" aria-label="Slot machine"></canvas>
+      <div class="bets">
+        <p id="slotNote" class="note" aria-live="polite"></p>
+        <div id="slotChips" class="chips" role="group" aria-label="Add to your bet"></div>
+        <div class="row">
+          <button type="button" id="pullBtn" class="big"></button>
+          <button type="button" id="clearStakeBtn" class="big alt">Clear bet</button>
+          <button type="button" id="closeSlotsBtn" class="plain">Pull without waiting</button>
+        </div>
+        <ul id="pays" class="pays" aria-label="What each symbol pays"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="twist" class="scene" hidden>
+    <h2 class="sr" tabindex="-1">One more thing</h2>
+    <div class="beat neon"><span>Hold on to your points</span><b>There's a twist</b></div>
+    <div class="beat neon"><span>Every award is</span><b>Up for auction</b></div>
+    <div class="beat"><ol class="rules">
+      <li><b>Bid</b> On yourself, or on someone else.</li>
+      <li><b>Win</b> Highest bid takes the award. Losing bids come back.</li>
+      <li><b>Debt</b> In debt? You can't win until bids on you cover it.</li>
+    </ol><p id="twistPower" class="twist-power"></p></div>
+  </section>
+
   <section id="board" class="scene" hidden>
     <h2 id="boardTitle" class="round" tabindex="-1"></h2>
     <ol id="tiles" class="tiles"></ol>
-    <button type="button" id="randomBtn" class="big">Pick a random award</button>
+    <button type="button" id="randomBtn" class="big">Pick one at random</button>
   </section>
 
-  <section id="vote" class="scene" hidden>
-    <h2 id="voteName" class="cat-name" tabindex="-1"></h2>
-    <p id="voteDesc" class="cat-desc"></p>
-    <p id="voteNote" class="note" aria-live="polite"></p>
-    <ul id="ballot" class="ballot"></ul>
+  <section id="auction" class="scene" hidden>
+    <h2 id="lotName" class="cat-name" tabindex="-1"></h2>
+    <p id="lotDesc" class="cat-desc"></p>
+    <p id="clock" class="clock"></p>
+    <p id="lotNote" class="note" aria-live="polite"></p>
+    <p id="purse" class="note"></p>
+    <div id="bidChips" class="chips" role="group" aria-label="Bid size"></div>
+    <ul id="bids" class="ballot"></ul>
     <div class="row">
-      <button type="button" id="castBtn" class="big"></button>
-      <button type="button" id="closeVoteBtn" class="plain">Count without waiting</button>
+      <button type="button" id="closeAuctionBtn" class="plain">Close the bidding now</button>
       <button type="button" id="decideBtn" class="big">Reveal the winner</button>
     </div>
   </section>
@@ -154,7 +183,7 @@
 <dialog id="restartDialog" aria-labelledby="restartTitle">
   <form id="restartForm" method="dialog">
     <h2 id="restartTitle">Start the show over?</h2>
-    <p>Everyone goes back to the lobby. All points and winners so far are lost.</p>
+    <p>Everyone goes back to the lobby. Everything so far is lost.</p>
     <div class="setup-actions"><span class="grow"></span><button type="button" id="keepBtn" class="small">Keep playing</button><button type="submit" class="small main">Start over</button></div>
   </form>
 </dialog>

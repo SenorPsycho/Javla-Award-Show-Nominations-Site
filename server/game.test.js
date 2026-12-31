@@ -10,13 +10,14 @@ function lobby(count, awards = 2) {
   return { game, ids, host: ids[0], now: 1000 };
 }
 const refused = (fn, pattern) => assert.throws(fn, (e) => e instanceof Game.Refused && pattern.test(e.message));
-function toVote(s, points) {
+function toAuction(s, points) {
   s.game.phase = "board";
   s.ids.forEach((id, i) => { s.game.players[i].points = points[i]; });
   Game.act(s.game, s.host, { do: "pick", index: 0 }, s.now);
 }
-const vote = (s, i, votes) => Game.act(s.game, s.ids[i], { do: "vote", votes: Object.fromEntries(Object.entries(votes).map(([k, v]) => [s.ids[k], v])) }, s.now);
-const result = (s) => { Game.act(s.game, s.host, { do: "decide" }, s.now); return s.game.categories[0].result; };
+const bid = (s, i, on, amount) => Game.act(s.game, s.ids[i], { do: "bid", on: s.ids[on], amount }, s.now);
+const close = (s) => Game.act(s.game, s.host, { do: "closeAuction" }, s.now);
+const result = (s) => { if (s.game.phase === "auction") close(s); Game.act(s.game, s.host, { do: "decide" }, s.now); return s.game.categories[0].result; };
 
 test("a lobby holds 15 and starts with 2", () => {
   const full = lobby(15);
@@ -94,7 +95,7 @@ test("everyone spins the wheel exactly once, in turn", () => {
   assert.equal(s.game.phase, "roulette");
 });
 
-test("roulette runs 7 rounds, pays correctly and allows debt up to the limit", () => {
+test("roulette runs its rounds, pays correctly and allows debt up to the limit", () => {
   const s = lobby(2);
   s.game.phase = "roulette";
   s.game.wheel = { spin: null };
@@ -119,70 +120,138 @@ test("roulette runs 7 rounds, pays correctly and allows debt up to the limit", (
     assert.equal(b.points, 40 + (n === 17 ? 350 : -10) + (n >= 13 && n <= 24 ? 20 : -10));
     Game.tick(s.game, (s.now += TIMES.rouletteRest));
   }
+  assert.equal(s.game.phase, "slots");
+  for (let i = 0; i < RULES.slotRounds; i++) {
+    Game.act(s.game, a.id, { do: "closeSlots" }, s.now);
+    Game.tick(s.game, (s.now += TIMES.slotsSpin));
+    Game.tick(s.game, (s.now += TIMES.slotsRest));
+  }
+  assert.equal(s.game.phase, "twist");
+  b.power = "clear";
+  refused(() => Game.act(s.game, b.id, { do: "clearDebt", id: a.id }, s.now), /right now/);
+  Game.tick(s.game, (s.now += TIMES.twist));
   assert.equal(s.game.phase, "board");
-  b.power = "clear"; // power-ups must work again once the wheel has stopped
   a.points = -5;
   Game.act(s.game, b.id, { do: "clearDebt", id: a.id }, s.now);
   assert.equal(a.points, 0);
 });
 
-test("votes that cover a debt cancel it and the person can win", () => {
+test("slots: sit out, play on in debt, and get paid what the reels say", () => {
   const s = lobby(3);
-  toVote(s, [50, -50, 20]);
-  vote(s, 0, { 1: 50 });
-  vote(s, 1, {});
-  vote(s, 2, { 0: 20 });
+  s.game.phase = "slots";
+  s.game.slots = { round: 1, stakes: {}, locked: {}, spin: null, reels: {}, results: null };
+  const [a, b, c] = s.game.players;
+  Object.assign(a, { points: 200 });
+  Object.assign(b, { points: -100 });
+  const act = (p, message) => Game.act(s.game, p.id, message, s.now);
+  act(a, { do: "stake", amount: 200 });
+  refused(() => act(a, { do: "stake", amount: 1 }), /up to 200/);
+  act(b, { do: "stake", amount: RULES.slotMin });
+  refused(() => act(b, { do: "stake", amount: 5 }), /up to 50/);
+  refused(() => act(b, { do: "stake", amount: -5 }), /isn't a bet/);
+  for (const p of [a, b, c]) act(p, { do: "pull" });
+  const { reels, spin } = s.game.slots;
+  assert.ok(spin);
+  assert.deepEqual(Object.keys(reels), [a.id, b.id]);
+  assert.equal(a.points, 200, "points must not change before the reels stop");
+  Game.tick(s.game, (s.now += TIMES.slotsSpin));
+  assert.equal(a.points, 200 + 200 * Game.slotPays(reels[a.id]));
+  assert.equal(b.points, -100 + 50 * Game.slotPays(reels[b.id]));
+  assert.equal(c.points, 0);
+  Game.tick(s.game, (s.now += TIMES.slotsRest));
+  assert.equal(s.game.slots.round, 2);
+});
+
+test("slot payouts", () => {
+  const pays = (...reels) => Game.slotPays(reels);
+  assert.deepEqual([pays(4, 4, 4), pays(0, 0, 0), pays(4, 0, 4), pays(1, 1, 0), pays(0, 0, 3), pays(0, 1, 2)], [76, 5, 1, 0, -1, -1]);
+  let back = 0; // what comes back on average for each point put in
+  const share = Game.SYMBOLS.map((x) => x.count / 20);
+  for (let a = 0; a < 5; a++) for (let b = 0; b < 5; b++) for (let c = 0; c < 5; c++) back += share[a] * share[b] * share[c] * (1 + pays(a, b, c));
+  assert.ok(back > 0.95 && back < 1.15, `returns ${back}`);
+});
+
+test("a bid that covers a debt clears it and wins, and losing bids come back", () => {
+  const s = lobby(3);
+  toAuction(s, [60, -50, 20]);
+  bid(s, 0, 1, 50);
+  bid(s, 2, 2, 20);
+  assert.deepEqual(s.game.players.map((p) => p.points), [10, -50, 0]);
   assert.equal(result(s).winner, "Player 2");
-  assert.deepEqual(s.game.players.map((p) => p.points), [0, 0, 0]);
+  assert.deepEqual(s.game.players.map((p) => p.points), [10, 0, 20]);
 });
 
-test("a leader still in debt loses to the second most voted, but their debt shrinks", () => {
+test("a leader still in debt loses to the next highest bid", () => {
   const s = lobby(3);
-  toVote(s, [50, -60, 20]);
-  vote(s, 0, { 1: 50 });
-  vote(s, 1, {});
-  vote(s, 2, { 0: 20 });
+  toAuction(s, [50, -60, 20]);
+  bid(s, 0, 1, 50);
+  bid(s, 2, 2, 20);
   const r = result(s);
-  assert.equal(r.winner, "Player 1");
+  assert.equal(r.winner, "Player 3");
   assert.equal(r.ranking[0].left, 10);
-  assert.equal(s.game.players[1].points, -10);
+  assert.deepEqual(s.game.players.map((p) => p.points), [50, -60, 0]);
 });
 
-test("nobody wins without an eligible vote", () => {
+test("nobody wins without a bid that counts", () => {
   const s = lobby(2);
-  toVote(s, [10, -60]);
-  vote(s, 0, { 1: 10 });
-  vote(s, 1, {});
+  toAuction(s, [10, -60]);
+  bid(s, 0, 1, 10);
   assert.equal(result(s).winner, null);
+  assert.equal(s.game.players[0].points, 10);
+  const quiet = lobby(2);
+  toAuction(quiet, [10, 10]);
+  assert.equal(result(quiet).winner, null);
 });
 
-test("you can't spend points you don't have", () => {
-  const s = lobby(2);
-  toVote(s, [30, -10]);
-  refused(() => vote(s, 0, { 0: 20, 1: 11 }), /that many/);
-  refused(() => vote(s, 1, { 1: 1 }), /that many/);
-  refused(() => vote(s, 0, { 0: -5, 1: 5 }), /add up/);
-  refused(() => vote(s, 0, { 0: 1.5 }), /add up/);
-  vote(s, 0, { 0: 15, 1: 15 }); // voting for yourself is allowed
-  refused(() => vote(s, 0, {}), /already in/);
-});
-
-test("steal moves one person's votes for this award, once", () => {
+test("equal bids go to whoever got there first", () => {
   const s = lobby(3);
-  toVote(s, [50, 10, 0]);
+  toAuction(s, [30, 30, 30]);
+  bid(s, 1, 1, 10);
+  bid(s, 2, 2, 20);
+  bid(s, 1, 1, 10);
+  assert.equal(result(s).winner, "Player 3");
+});
+
+test("you can't bid points you don't have, or after the hammer", () => {
+  const s = lobby(2);
+  toAuction(s, [30, -10]);
+  bid(s, 0, 0, 20);
+  refused(() => bid(s, 0, 1, 11), /that many/);
+  refused(() => bid(s, 1, 1, 1), /that many/);
+  for (const amount of [-5, 0, 1.5, "5"]) refused(() => bid(s, 0, 0, amount), /isn't a bid/);
+  refused(() => Game.act(s.game, s.ids[1], { do: "closeAuction" }, s.now), /Only the host/);
+  close(s);
+  refused(() => bid(s, 0, 0, 5), /closed/);
+});
+
+test("a late bid keeps the auction open, then the clock closes it", () => {
+  const s = lobby(2);
+  toAuction(s, [30, 30]);
+  s.now += TIMES.auction - 1000;
+  bid(s, 0, 0, 5);
+  Game.tick(s.game, (s.now += TIMES.lastCall - 1));
+  assert.equal(s.game.phase, "auction");
+  Game.tick(s.game, s.now + 1);
+  assert.equal(s.game.phase, "sold");
+});
+
+test("steal takes someone's whole bid, once", () => {
+  const s = lobby(3);
+  toAuction(s, [50, 10, 0]);
   s.game.players[2].power = "steal";
-  vote(s, 0, { 0: 50 });
-  refused(() => Game.act(s.game, s.ids[2], { do: "steal", id: s.ids[0] }, s.now), /counted/);
-  vote(s, 1, { 1: 10 });
-  vote(s, 2, {});
+  bid(s, 0, 0, 50);
+  bid(s, 1, 1, 10);
+  refused(() => Game.act(s.game, s.ids[2], { do: "steal", id: s.ids[0] }, s.now), /closes/);
+  close(s);
   Game.act(s.game, s.ids[2], { do: "steal", id: s.ids[0] }, s.now);
   refused(() => Game.act(s.game, s.ids[2], { do: "steal", id: s.ids[1] }, s.now), /don't have/);
   assert.equal(result(s).winner, "Player 3");
+  assert.deepEqual(s.game.players.map((p) => p.points), [0, 10, 0]);
 });
 
 test("clear debt works on anyone in debt, once", () => {
   const s = lobby(2);
-  toVote(s, [0, -80]);
+  toAuction(s, [0, -80]);
   s.game.players[0].power = "clear";
   refused(() => Game.act(s.game, s.ids[0], { do: "clearDebt", id: s.ids[0] }, s.now), /aren't in debt/);
   Game.act(s.game, s.ids[0], { do: "clearDebt", id: s.ids[1] }, s.now);
@@ -190,24 +259,23 @@ test("clear debt works on anyone in debt, once", () => {
   assert.equal(s.game.players[0].power, null);
 });
 
-test("people who drop out don't hold up the game and can come back", () => {
+test("people who drop out can come back", () => {
   const s = lobby(3);
-  toVote(s, [10, 10, 10]);
-  vote(s, 0, {});
-  vote(s, 1, { 1: 10 });
+  toAuction(s, [10, 10, 10]);
   Game.setOnline(s.game, s.ids[2], false, s.now);
-  assert.equal(s.game.phase, "count");
   assert.equal(Game.join(s.game, "", "token-2", "x").id, s.ids[2]);
 });
 
-test("the view never leaks secrets", () => {
+test("a surprise stays secret, even from its owner, until the end", () => {
   const s = lobby(3);
   Game.act(s.game, s.host, { do: "start" }, 0);
   s.game.mystery = ["steal", "clear"];
   s.game.players[1].power = "steal";
-  toVote(s, [10, 10, 10]);
-  vote(s, 0, { 2: 7 });
-  const seen = JSON.stringify(Game.view(s.game, s.ids[2], 0));
-  for (const secret of ["token", "steal", "mystery\":[", ":7"]) assert.ok(!seen.includes(secret), secret);
-  assert.equal(Game.view(s.game, s.ids[1], 0).power, "steal");
+  const look = (i) => Game.view(s.game, s.ids[i], 0);
+  Game.act(s.game, s.host, { do: "skip" }, 0);
+  for (const i of [0, 1, 2]) for (const secret of ["token", "steal", "clear"]) assert.ok(!JSON.stringify(look(i)).includes(secret), secret);
+  assert.equal(look(1).players[1].mystery, true);
+  toAuction(s, [10, 10, 10]);
+  assert.equal(look(1).power, "steal");
+  assert.ok(!JSON.stringify(look(2)).includes("steal"));
 });

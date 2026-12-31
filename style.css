@@ -173,19 +173,30 @@ main { flex: 1; display: grid; padding: clamp(1rem, 3vh, 2.5rem) 1rem; }
 .chip[aria-pressed="true"] { background: var(--sun); color: var(--night); border-color: var(--night); box-shadow: 0 0 0 3px var(--sun); }
 .chip:disabled { opacity: .5; }
 
-/* ---------- Voting ---------- */
-.ballot { list-style: none; width: min(860px, 100%); margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 6px 14px; }
-.ballot[data-kind="count"] { grid-template-columns: 1fr; }
-.ballot[data-kind="count"]:has(li:nth-child(8)) { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+/* ---------- Slots ---------- */
+@media (min-width: 721px) { #slots .table { grid-template-columns: minmax(240px, 520px) 1fr; } }
+#slotCanvas { margin-block: -13%; } /* the machine is wider than it is tall */
+.pays { list-style: none; margin: .6rem 0 0; padding: 0; }
+.pays li { display: grid; grid-template-columns: 48px 8em 1fr; align-items: center; gap: .8rem; padding: 3px 0; border-top: 1px solid #ffffff22; font-size: 1.1rem; }
+.pays canvas { width: 40px; height: 40px; border-radius: 4px; background: #fff0dc; }
+
+/* ---------- Auction ---------- */
+.ballot { list-style: none; width: min(900px, 100%); margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 6px 14px; }
 .ballot li { position: relative; display: flex; align-items: center; gap: .4rem; min-height: 54px; padding: 4px 6px 4px 14px; border-radius: 4px; background: #2b1043; }
 .ballot .who { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 1.25rem; font-weight: 700; line-height: 1.1; }
 .who small { display: block; font-size: 1rem; font-weight: 500; color: #ff9db0; }
-.ballot input { width: 74px; min-height: 44px; border: 1px solid #ffffff60; border-radius: 4px; background: #12061b; color: #fff; text-align: center; font: 700 1.25rem var(--body); appearance: textfield; -moz-appearance: textfield; }
-.ballot input::-webkit-inner-spin-button { display: none; }
-.step { width: 44px; height: 44px; border: 0; border-radius: 4px; background: #54246f; color: #fff; font: 700 1.5rem/1 var(--body); }
+.ballot:has(li:nth-child(9)) { width: min(1160px, 100%); grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
 .result { overflow: hidden; z-index: 0; }
-.result::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #8a1a62; transform-origin: left; transform: scaleX(var(--share)); animation: grow .8s cubic-bezier(.2, .8, .2, 1); }
-@keyframes grow { from { transform: scaleX(0); } }
+.result::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #8a1a62; transform-origin: left; transform: scaleX(var(--share)); transition: transform .35s cubic-bezier(.2, .8, .2, 1); }
+.result.lead { outline: 2px solid var(--sun); }
+#auction { gap: .8rem; }
+#auction .cat-name { font-size: clamp(2rem, 5vw, 3.8rem); }
+#auction .note:empty { display: none; }
+.clock { margin: 0; font: 400 clamp(2rem, 4.6vw, 3.4rem)/1.1 var(--display); color: var(--sun); font-variant-numeric: tabular-nums; }
+.clock.hurry { color: #ff8fa3; }
+#welcome, #twist { overflow-x: clip; }
+#twist { min-height: 70vh; justify-content: center; }
+.twist-power { margin: 1.4rem 0 0; font: 400 clamp(1.3rem, 2.8vw, 2rem)/1.3 var(--display); color: var(--sun); }
 .result b { padding-inline: .5rem; font: 400 1.7rem/1 var(--display); }
 .ballot .small { background: var(--cream); color: var(--night); }
 .verdict { list-style: none; margin: 0; padding: 0; text-align: center; font-size: 1.3rem; font-weight: 700; }
@@ -246,6 +257,7 @@ dialog :focus-visible { outline-color: #b3155b; outline-offset: 1px; }
   .power p { flex: 1; margin: 0; }
   .table { grid-template-columns: 1fr; justify-items: center; gap: .8rem; }
   .table .disc { width: min(200px, 24vh); }
+  #slots #slotCanvas { width: min(260px, 32vh); margin-block: -32px -24px; }
   .bets { width: 100%; }
   .bets .note { text-align: center; }
   .bets .row, .chips { justify-content: center; }
@@ -257,7 +269,7 @@ dialog :focus-visible { outline-color: #b3155b; outline-offset: 1px; }
   .rules li { grid-template-columns: 5em 1fr; }
   #roulette { gap: .6rem; }
   .playing main { padding-block: .8rem; }
-  .ballot, .ballot[data-kind="count"]:has(li:nth-child(8)) { grid-template-columns: 1fr; gap: 4px; }
+  .ballot, .ballot:has(li:nth-child(9)) { grid-template-columns: 1fr; gap: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .beat, .roll li, .rules li, .result::before, #welcome::before { animation: none; }
