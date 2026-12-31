@@ -255,7 +255,7 @@ const party = (() => {
       if (beat !== playing) {
         playing = beat;
         beats.forEach((b, i) => { b.hidden = i !== beat; });
-        if (beat) sound.shot(); else { sound.power(); chipRain(); }
+        if (beat) sound.shot(); else sound.power();
       }
       requestAnimationFrame(frame);
     })();
@@ -293,7 +293,12 @@ const party = (() => {
     if (spin?.landed) {
       $("wheelTitle").textContent = `${p.name}: ${prize === "?" ? "a surprise" : change(prize)}`;
       $("wheelNote").textContent = prize !== "?" ? "" : `${mine ? "You" : p.name} got a surprise. It'll be revealed at the end.`;
-      if (before?.wheel?.spin && !before.wheel.spin.landed) (prize === "?" ? sound.power : prize > 0 ? sound.win : sound.lose)();
+      if (prize < 0) $("wheelNote").textContent = `Busted. The cops took ${-prize}.`;
+      if (before?.wheel?.spin && !before.wheel.spin.landed) {
+        if (prize === "?") sound.power();
+        else if (prize > 0) chipRain(prize);
+        else busted();
+      }
     } else {
       $("wheelTitle").textContent = mine ? (spin ? "Come on\u2026" : "Your spin") : spin ? `${p.name} is spinning` : `${p.name} is up`;
       const left = order.length - turn - 1;

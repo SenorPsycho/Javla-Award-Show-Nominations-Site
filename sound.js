@@ -114,6 +114,15 @@ const sound = (() => {
     source.stop(at + length + 0.02);
   }
 
+  // One clay chip landing on another: a tiny click, then a few high, uneven rings that die at once.
+  function clack(out, at, volume) {
+    const pitch = 2300 + Math.random() * 1500;
+    noise(out, at, { length: 0.014, volume: volume * 0.9, type: "bandpass", from: pitch * 1.9, q: 0.8 });
+    for (const [ratio, level, length] of [[1, 0.55, 0.045], [1.58, 0.4, 0.032], [2.43, 0.25, 0.022]]) {
+      tone(out, at, { freq: pitch * ratio, length, volume: volume * level, type: "sine", attack: 0.001 });
+    }
+  }
+
   // ---------- Music: 24 bars in E minor, 126 beats a minute ----------
   const note = (n) => 440 * 2 ** ((n - 69) / 12); // MIDI note number to pitch
   const ROOTS = [28, 28, 31, 29, 28, 28, 24, 26]; // E E G F, E E C D
@@ -210,7 +219,38 @@ const sound = (() => {
       tone(out, t, { freq: 70, to: 150, length: 1.3, volume: 0.3, cutoff: 500 });
     }),
     tick: effect((out, t) => tone(out, t, { freq: 1500, to: 900, length: 0.035, volume: 0.16, type: "square" })),
-    chip: effect((out, t) => { for (const w of [0, 0.045]) tone(out, t + w, { freq: 2600, to: 1900, length: 0.05, volume: 0.14, type: "triangle" }); }),
+    chip: effect((out, t) => { clack(out, t, 0.5); clack(out, t + 0.03 + Math.random() * 0.02, 0.28); }),
+    // A shower of chips: thick at first, then the last few settling
+    chips: (count) => effect((out, t) => {
+      for (let i = 0; i < count; i++) {
+        const at = t + 2.7 * Math.random() ** 1.5;
+        clack(out, at, 0.14 + Math.random() * 0.3);
+        if (Math.random() < 0.5) clack(out, at + 0.025 + Math.random() * 0.04, 0.1 + Math.random() * 0.1);
+      }
+    })(),
+    siren: effect((out, t) => {
+      duck(2.6);
+      tone(out, t, { freq: 120, to: 34, length: 0.6, volume: 0.8, type: "sine", attack: 0.002 });
+      const wail = audio.createOscillator();
+      const soft = audio.createBiquadFilter();
+      const level = audio.createGain();
+      wail.type = "sawtooth";
+      soft.type = "lowpass";
+      soft.frequency.value = 1900;
+      wail.frequency.setValueAtTime(620, t);
+      for (let i = 0; i < 3; i++) {
+        wail.frequency.linearRampToValueAtTime(1350, t + i * 0.9 + 0.4);
+        wail.frequency.linearRampToValueAtTime(620, t + i * 0.9 + 0.9);
+      }
+      level.gain.setValueAtTime(0.0001, t);
+      level.gain.linearRampToValueAtTime(0.17, t + 0.15);
+      level.gain.setValueAtTime(0.17, t + 1.7);
+      level.gain.linearRampToValueAtTime(0.0001, t + 2.7);
+      wail.connect(soft).connect(level).connect(out);
+      level.connect(room);
+      wail.start(t);
+      wail.stop(t + 2.8);
+    }),
     win: effect((out, t) => [659, 831, 988, 1319].forEach((freq, i) => tone(out, t + i * 0.08, { freq, length: 0.35, volume: 0.16, type: "square", cutoff: 3000 }))),
     lose: effect((out, t) => [311, 262, 208].forEach((freq, i) => tone(out, t + i * 0.16, { freq, to: freq * 0.94, length: 0.32, volume: 0.2, cutoff: 1100 }))),
     gavel: effect((out, t) => { for (const w of [0, 0.22]) { tone(out, t + w, { freq: 190, to: 70, length: 0.14, volume: 0.6, type: "triangle", attack: 0.002 }); noise(out, t + w, { length: 0.06, volume: 0.4, type: "bandpass", from: 1400, to: 700, q: 1 }); } }),
