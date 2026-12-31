@@ -27,7 +27,7 @@ export class Lobby extends DurableObject {
       if (this.game.phase === "lobby") this.game.categories = Game.freshAwards(globalThis.JAVLA_AWARDS); // the list may have changed
       if (this.game.version !== Game.VERSION) { // saved under older rules: back to the lobby, with everyone still in it
         const { code, host, players, nextId } = this.game;
-        this.game = { ...Game.create(code, globalThis.JAVLA_AWARDS), host, players, nextId };
+        this.game = { ...Game.create(code, globalThis.JAVLA_AWARDS, globalThis.JAVLA_MOMENT), host, players, nextId };
         for (const p of players) Game.dressUp(this.game, p, p);
       }
       // After a restart, only people with a live connection are really here.
@@ -53,7 +53,7 @@ export class Lobby extends DurableObject {
     }
     if (!this.game) {
       if (message?.do !== "join") return;
-      this.game = Game.create("LIVE", globalThis.JAVLA_AWARDS);
+      this.game = Game.create("LIVE", globalThis.JAVLA_AWARDS, globalThis.JAVLA_MOMENT);
     }
     try {
       Game.tick(this.game, now);

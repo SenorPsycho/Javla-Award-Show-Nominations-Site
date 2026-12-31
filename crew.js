@@ -3,7 +3,7 @@
 const crew = (() => {
   const TURN = Math.PI * 2;
   const clamp = (v) => Math.min(1, Math.max(0, v));
-  const ease = (t) => 1 - (1 - clamp(t)) ** 3;
+  const smooth = (t) => { const k = clamp(t); return k * k * (3 - 2 * k); };
   const seconds = () => performance.now() / 1000;
 
   // One drawing loop per canvas, running for as long as its scene is on. With reduced motion it's a slow slideshow.
@@ -190,18 +190,19 @@ const crew = (() => {
     g.stroke();
   }
   const WALK = 2.2, GRAB = 0.5; // seconds: to the trophy, and to pick it up
-  const show = { key: "", at: 0, said: 0, saidAt: -99, moves: 0, movedAt: -99 };
+  const show = { key: "", at: 0, said: 0, saidAt: -99, moves: 0, movedAt: -99, partner: null, partnerAt: -99 };
   // Tells the stage what is going on. walk: the winner is only now coming up.
-  function stage(key, walk, speech) {
+  function stage(key, walk, speech, partner = null) {
     const now = seconds();
-    if (show.key !== key) Object.assign(show, { key, at: walk ? now : now - 60, said: speech?.said || 0, saidAt: -99, moves: speech?.moves || 0, movedAt: -99 });
+    if (show.key !== key) Object.assign(show, { key, at: walk ? now : now - 60, said: speech?.said || 0, saidAt: -99, moves: speech?.moves || 0, movedAt: -99, partner, partnerAt: now - 60 });
+    if (partner !== show.partner) Object.assign(show, { partner, partnerAt: now });
     if (speech && speech.said !== show.said) Object.assign(show, { said: speech.said, saidAt: now });
-    if (speech && speech.moves !== show.moves) Object.assign(show, { moves: speech.moves, movedAt: now });
+    if (speech && speech.moves !== show.moves) Object.assign(show, { moves: speech.moves, movedAt: now }), speech.move === "moo" && sound.moo();
   }
   // get: { players, host, winner (or null), out (the envelope is open and the name is up), prop, speech }
   function ceremony(get) {
     loop("ceremony", () => scene === "stage" && !!get(), (g, w, h, t) => {
-      const { players, host, winner, out, prop, speech } = get();
+      const { players, host, winner, partner, out, prop, speech } = get();
       const now = seconds(), small = w < 600;
       const ground = h * 0.86, size = h * 0.6;
       const micX = small ? w * 0.3 : w * 0.42, standX = small ? w * 0.63 : w * 0.6, hostX = small ? w * 0.86 : w * 0.72;
@@ -237,7 +238,8 @@ const crew = (() => {
 
       // The host reads out the envelope
       const self = winner && host && winner.id === host.id;
-      if (host && !(out && self)) {
+      const helps = out && partner && host && partner.id === host.id;
+      if (host && !(out && self) && !helps) {
         const pose = { bob: idle(t, 1), r: [0.12, 0.44], l: [-0.12, 0.44] };
         if (out && !winner) Object.assign(pose, { sad: true, l: [-0.36, 0.3], r: [0.36, 0.3] });
         else if (out) { const clap = Math.abs(Math.sin(t * 9)) * 0.06; Object.assign(pose, { l: [-0.02 - clap, 0.36], r: [0.02 + clap, 0.36] }); }
@@ -273,18 +275,42 @@ const crew = (() => {
         if (holding) pose.r = [0.3, 0.3];
         else if (since > WALK) pose.r = [0.32, 0.45];
         if (toMic === 1 && since < WALK + GRAB + 2.6) pose.r = [0.27, -0.12]; // up in the air first
-        const talking = speech && now - show.saidAt < Math.max(1.6, speech.line.length * 0.055);
+        const speaks = (id) => speech && speech.by === id && now - show.saidAt < Math.max(1.6, speech.line.length * 0.055);
+        const acts = (id) => moved < 2.4 && speech.mover === id;
+        const k = Math.sin(clamp(moved / 2.4) * Math.PI) ** 0.5;
+        const perform = (pose) => {
+          if (move === "moo") Object.assign(pose, { talk: true, l: [-0.13, 0.03], bob: Math.abs(Math.sin(t * 7)) * 0.04 }); // a hand as a horn; the other holds the trophy
+          if (move === "raise") Object.assign(pose, { r: [0.28, 0.3 - 0.46 * k], l: [-0.27, 0.3 - 0.42 * k], bob: Math.abs(Math.sin(t * 9)) * 0.05 * k });
+          if (move === "bow") Object.assign(pose, { lean: 0.75 * k, l: [-0.05, 0.42] });
+          if (move === "cry") Object.assign(pose, { sad: true, l: [-0.08, 0.1] });
+        };
+        const came = calm.matches ? 60 : now - show.partnerAt;
+        if (partner) { // dragged up from the side, to stand next to the winner
+          const px = micX - size * (small ? 0.42 : 0.62), fromX = helps ? hostX : -size * 0.4, there = clamp(came / 1.8);
+          const pose2 = there < 1 ? { step: Math.sin(t * 11) * 0.12, l: [-0.3, 0.1], r: [0.3, 0.1] } : { bob: idle(t, 5), l: [-0.26, 0.02 + Math.sin(t * 6) * 0.08 * (came < 5)] };
+          if (came > 5) delete pose2.l;
+          pose2.talk = speaks(partner.id);
+          if (acts(partner.id)) perform(pose2);
+          cast.draw(g, fromX + (px - fromX) * there, ground, size * 0.96, partner, pose2, t);
+        }
+        if (move === "moo" && moved < 5) { // a colleague comes to listen
+          const near = Math.max(size * 0.42, micX - size * (partner ? 1.5 : 1.15)), k2 = smooth(moved < 3.6 ? moved / 1.1 : (5 - moved) / 1.2);
+          g.save();
+          g.translate(-size + (near + size) * k2, ground);
+          g.scale(size * 0.72, size * 0.72);
+          goodbye.cow(g, t, k2 < 1);
+          g.restore();
+        }
+        const talking = speaks(winner.id);
         pose.talk = talking;
         if (talking) pose.l = [-0.3, 0.28 + Math.sin(t * 6) * 0.06];
-        if (moved < 2.4) {
-          const k = Math.sin(clamp(moved / 2.4) * Math.PI) ** 0.5;
-          if (move === "raise") Object.assign(pose, { r: [0.28, 0.3 - 0.46 * k], l: [-0.27, 0.3 - 0.42 * k], bob: Math.abs(Math.sin(t * 9)) * 0.05 * k });
-          if (move === "bow") { pose.lean = 0.75 * k; tilt = 0.75 * k; pose.l = [-0.05, 0.42]; }
-          if (move === "cry") Object.assign(pose, { sad: true, l: [-0.08, 0.1] });
+        if (acts(winner.id)) {
+          perform(pose);
+          if (move === "bow") tilt = pose.lean;
         }
         const hands = cast.draw(g, x, ground, size, winner, pose, t);
         if (holding) trophy(g, prop, hands.r[0], hands.r[1] + size * 0.05, size * 0.36, t, tilt);
-        if (move === "cry" && moved < 2.4 && !calm.matches) for (let i = 0; i < 8; i++) {
+        if (move === "cry" && acts(winner.id) && !calm.matches) for (let i = 0; i < 8; i++) {
           const k = (moved * 1.6 + i / 8) % 1, side = i % 2 ? 1 : -1;
           g.beginPath();
           g.ellipse(x + side * size * (0.08 + k * 0.2), ground - size * (0.87 + Math.sin(k * Math.PI) * 0.06) + k * k * size * 0.7, size * 0.018, size * 0.03, 0, 0, TURN);
@@ -296,7 +322,7 @@ const crew = (() => {
       mic(g, micX + size * 0.02, ground + size * 0.05, size);
 
       // Everyone else watches from the front row
-      const seats = players.filter((p) => p !== host && !(out && p === winner));
+      const seats = players.filter((p) => p !== host && !(out && (p === winner || p === partner)));
       const s = Math.min(h * 0.3, 90), gap = Math.min(s * 0.75, (w - s) / Math.max(1, seats.length));
       seats.forEach((p, i) => {
         const party = out && winner && since < WALK + 4.5;
@@ -305,7 +331,8 @@ const crew = (() => {
         g.globalAlpha = 1;
       });
       const bubble = $("bubble");
-      const line = speaking && speech?.line;
+      const said = speech?.line && (speech.by === winner?.id ? speech.line : `${partner?.name}: ${speech.line}`);
+      const line = speaking && (speech?.move === "moo" && now - show.movedAt < 2.6 ? "Moooooo!" : said);
       bubble.hidden = !line;
       if (line) {
         if (bubble.textContent !== line) bubble.textContent = line;
@@ -319,7 +346,7 @@ const crew = (() => {
   function finale(get) {
     loop("lineUp", () => scene === "finale" && !!get(), (g, w, h, t) => {
       const { players, categories } = get();
-      const won = players.map((p) => [p, categories.filter((c) => c.result?.id === p.id)]);
+      const won = players.map((p) => [p, categories.filter((c) => c.result?.id === p.id || c.result?.partner?.id === p.id)]);
       const front = won.filter(([, list]) => list.length), back = won.filter(([, list]) => !list.length);
       const line = (list, y, size, paint) => {
         const gap = Math.min(size * 1.5, (w - size) / Math.max(1, list.length - 1));
@@ -340,5 +367,12 @@ const crew = (() => {
       });
     });
   }
-  return { wheel, bets, roulette, stage, ceremony, finale, ARRIVES: WALK + GRAB + 0.7 };
+  // The backs of everyone's heads in front of the cinema screen
+  function audience(get) {
+    loop("audience", () => !!get(), (g, w, h, t) => {
+      const { players } = get(), size = 96, gap = Math.min(size * 0.75, (w - size) / Math.max(1, players.length - 1));
+      players.forEach((p, i) => cast.draw(g, w / 2 + (i - (players.length - 1) / 2) * gap, h + size * 0.42, size, p, { back: true, seated: true, bob: idle(t, i) }, t + i));
+    });
+  }
+  return { wheel, bets, roulette, stage, ceremony, finale, audience, ARRIVES: WALK + GRAB + 0.7 };
 })();

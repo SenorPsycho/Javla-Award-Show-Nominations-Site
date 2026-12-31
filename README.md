@@ -4,20 +4,21 @@ A Miami crime-game themed game show for 2 to 15 friends. Everyone who opens the 
 
 ## How a show runs
 
-1. Everyone opens the site, chooses **Start the show** and types a name. The first one in is the host, and can hand that over with **Make host**.
+1. Everyone opens the site, chooses **Start the show** and types a name and picks a colour and a hat. The first one in is the host, and can hand that over with **Make host**.
 2. **Prize wheel:** one spin each, one person at a time. The two "?" slices give a surprise that stays secret until the end.
 3. **Roulette:** three rounds. Players can bet into debt, down to a limit.
 4. **Slots:** three rounds. Everyone can sit out or play on, even in debt.
 5. **Awards:** no spoilers here. Play it with the bots to see.
 
-The host can press **Start over** at any time. A show that everyone has left is cleared after ten minutes.
+The host moves the show on between these with a button, and can press **Start over** at any time. A show that everyone has left is cleared after ten minutes.
 
 **Try it alone with bots** plays the same game without a server.
 
 ## Changing things
 
 - Wheel slices, rounds, chips, slot payouts and the debt limit: `RULES` at the top of `game.js`
-- Awards: `categories.js`
+- Awards, and the clip shown during the award show: `categories.js`
+- Colours and hats: `characters.js`
 
 ## Running it
 

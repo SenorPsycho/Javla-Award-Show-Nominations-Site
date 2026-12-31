@@ -127,6 +127,7 @@
     <p id="lotCount" class="lot-count"></p>
     <h2 id="lotName" class="cat-name" tabindex="-1"></h2>
     <p id="lotDesc" class="cat-desc"></p>
+    <p id="lotPenalty" class="penalty" hidden></p>
     <canvas id="lotCanvas" class="lot" aria-hidden="true"></canvas>
     <div class="sale">
       <div class="price"><span id="priceLabel"></span><b id="price"></b></div>
@@ -160,7 +161,9 @@
     <form id="speechForm" class="speech" hidden>
       <input id="speechInput" maxlength="140" autocomplete="off" aria-label="Your speech" placeholder="Type a line, or just say it out loud">
       <button type="submit" class="small main">Say it</button>
+      <label id="partnerField" class="bid-for">Bring up your partner <select id="partnerPick"></select></label>
       <div class="row">
+        <button type="button" id="mooBtn" class="small main" data-move="moo">Moo like a cow</button>
         <button type="button" class="small" data-move="raise">Raise the trophy</button>
         <button type="button" class="small" data-move="bow">Take a bow</button>
         <button type="button" class="small" data-move="cry">Cry</button>
@@ -178,8 +181,39 @@
     <h2 id="finaleTitle" class="cat-name" tabindex="-1">Your 2026 winners</h2>
     <canvas id="lineUp" class="line-up" aria-hidden="true"></canvas>
     <ol id="winners" class="winners"></ol>
-    <button type="button" id="againBtn" class="big alt">Play again</button>
+    <button type="button" id="goodbyeBtn" class="big">Say goodbye</button>
     <button type="button" class="plain take-host" hidden>Take over as host</button>
+  </section>
+
+  <section id="interlude" class="scene" hidden>
+    <h2 id="interludeTitle" class="cat-name" tabindex="-1"></h2>
+    <p id="interludeText" class="cat-desc"></p>
+  </section>
+
+  <section id="moment" class="scene" hidden>
+    <h2 class="sr" tabindex="-1">Moment of the Year</h2>
+    <div class="beat neon"><span>Before we continue</span><b>Lights down</b></div>
+    <div class="beat neon"><span>Let's look at the</span><b>Moment of the Year</b></div>
+    <div class="beat cinema">
+      <div class="screen"><video id="momentVideo" playsinline preload="auto"></video><b id="countdown" class="countdown"></b><i class="curtain"></i><i class="curtain"></i></div>
+      <canvas id="audience" class="audience" aria-hidden="true"></canvas>
+    </div>
+    <div class="row">
+      <button type="button" id="unmuteBtn" class="big" hidden>Turn the sound on</button>
+      <button type="button" id="skipMomentBtn" class="plain" hidden>Back to the awards</button>
+      <button type="button" class="plain take-host" hidden>Take over as host</button>
+    </div>
+  </section>
+
+  <section id="goodbye" class="scene" hidden>
+    <h2 class="sr" tabindex="-1">Goodbye</h2>
+    <div class="beat neon"><span>Thank you all for being part of</span><b>Jävla</b></div>
+    <div class="beat"><p class="farewell">For the late nights, the terrible calls, and every “one more game” that was never one more game. Thank you for being here tonight.</p></div>
+    <div class="beat neon"><span>Get home safe</span><b>Goodnight</b></div>
+    <div class="beat neon"><span>Same people, same nonsense</span><b>See you in 2027</b>
+      <button type="button" id="againBtn" class="big">Play again</button>
+      <button type="button" class="plain take-host" hidden>Take over as host</button>
+    </div>
   </section>
 </main>
 
@@ -191,6 +225,11 @@
   <button type="button" class="small take-host" hidden>Take over as host</button>
   <button type="button" class="small restart" hidden>Start over</button>
 </aside>
+
+<div id="onward" class="onward" hidden>
+  <button type="button" id="onwardBtn" class="big"></button>
+  <p id="onwardWait"></p>
+</div>
 
 <div class="fx police" aria-hidden="true"></div>
 <canvas id="cash" class="fx" aria-hidden="true"></canvas>
@@ -239,6 +278,8 @@
 <script src="game.js"></script>
 <script src="net.js"></script>
 <script src="wheels.js"></script>
+<script src="interludes.js"></script>
+<script src="goodbye.js"></script>
 <script src="crew.js"></script>
 <script src="party.js"></script>
 </body>

@@ -17,10 +17,10 @@ globalThis.JavlaGame = (() => {
     raise: 50, // the least a bid must add to the one before
     looks: 15 // how many colours, and how many hats, there are to pick from (see characters.js)
   };
-  const TIMES = { welcome: 17000, wheelSpin: 6500, wheelRest: 3500, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, slotsSpin: 5500, slotsRest: 4500, twist: 21500, auction: 25000, lastCall: 8000, sold: 6500, limo: 11600, speech: 75000 };
-  const VERSION = 3; // raise this when a change makes a show that is already running unreadable
+  const TIMES = { welcome: 17000, wheelSpin: 6500, wheelRest: 3500, lift: 9400, chase: 8800, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, slotsSpin: 5500, slotsRest: 4500, twist: 21500, auction: 25000, lastCall: 8000, sold: 6500, limo: 11600, speech: 75000, momentIntro: 10500 };
+  const VERSION = 4; // raise this when a change makes a show that is already running unreadable
   const POWERS = ["clear", "steal"];
-  const MOVES = ["raise", "bow", "cry"]; // what a winner can do on stage
+  const MOVES = ["raise", "bow", "cry", "moo"]; // what a winner can do on stage
   const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
   // What each bet covers and what it pays on top of the stake
   const SPOTS = {
@@ -71,9 +71,9 @@ globalThis.JavlaGame = (() => {
     return here.length > 0 && here.every((p) => locked[p.id]);
   };
 
-  const freshAwards = (awards) => awards.map(({ name, description, prop }) => ({ name, description, prop, result: null }));
-  function create(code, awards) {
-    return { version: VERSION, code, host: null, phase: "lobby", players: [], categories: freshAwards(awards), nextId: 1, timer: null };
+  const freshAwards = (awards) => awards.map(({ name, description, prop, penalty, pair }) => ({ name, description, prop, penalty, pair, result: null }));
+  function create(code, awards, moment = null) {
+    return { moment, version: VERSION, code, host: null, phase: "lobby", players: [], categories: freshAwards(awards), nextId: 1, timer: null };
   }
   const nameTaken = (game, name, except) => game.players.some((p) => p !== except && p.name.toLowerCase() === name.toLowerCase());
 
@@ -105,7 +105,7 @@ globalThis.JavlaGame = (() => {
     dressUp(game, player, look);
     game.players.push(player);
     if (!find(game, game.host)) game.host = player.id; // the first one in runs the show
-    if (game.phase === "wheel") game.wheel.order.push(player.id);
+    if (game.phase === "wheel") { if (!game.ready) game.wheel.order.push(player.id); }
     return player;
   }
   function setOnline(game, id, online, now) {
@@ -121,6 +121,7 @@ globalThis.JavlaGame = (() => {
     for (const c of game.categories) c.result = null;
     game.mystery = shuffle([...POWERS]);
     game.phase = "welcome";
+    game.ready = false;
     game.since = now;
     game.timer = { at: now + TIMES.welcome, next: "wheel" };
   }
@@ -144,16 +145,25 @@ globalThis.JavlaGame = (() => {
   }
   function nextTurn(game, now) {
     const { wheel } = game;
+    if (wheel.turn + 1 >= wheel.order.length) return hold(game);
     wheel.rest = wheel.spin.slice;
     wheel.restOffset = wheel.spin.offset;
     wheel.spin = null;
     wheel.turn++;
     game.timer = null;
-    if (wheel.turn >= wheel.order.length) {
-      game.phase = "roulette";
-      game.roulette = { round: 0, history: [] };
-      openBets(game, now);
-    }
+  }
+  // The show moves to its next part when the host says so. ONWARD is where each part leads.
+  function hold(game) {
+    game.ready = true;
+    game.timer = null;
+  }
+  const ONWARD = {
+    wheel: ["lift", "openTable"], roulette: ["chase", "openMachines"], slots: ["twist", "openSale"], sold: ["limo", "openShow"]
+  };
+  function openTable(game, now) {
+    game.phase = "roulette";
+    game.roulette = { round: 0, history: [] };
+    openBets(game, now);
   }
   function openBets(game, now) {
     Object.assign(game.roulette, { round: game.roulette.round + 1, bets: {}, locked: {}, spin: null, results: null });
@@ -185,7 +195,10 @@ globalThis.JavlaGame = (() => {
     game.timer = { at: now + TIMES.rouletteRest, next: "nextRound" };
   }
   function nextRound(game, now) {
-    if (game.roulette.round < RULES.rounds) return openBets(game, now);
+    if (game.roulette.round < RULES.rounds) openBets(game, now);
+    else hold(game);
+  }
+  function openMachines(game) {
     game.phase = "slots";
     game.slots = { round: 0 };
     openSlots(game);
@@ -217,11 +230,9 @@ globalThis.JavlaGame = (() => {
     }
     runSlots(game, now);
   }
-  function nextPull(game, now) {
-    if (game.slots.round < RULES.slotRounds) return openSlots(game);
-    game.phase = "twist";
-    game.since = now;
-    game.timer = { at: now + TIMES.twist, next: "openSale" };
+  function nextPull(game) {
+    if (game.slots.round < RULES.slotRounds) openSlots(game);
+    else hold(game);
   }
   // ---------- The auction ----------
   // Bids are anonymous. What people held on the way in is all the others get to see
@@ -248,9 +259,7 @@ globalThis.JavlaGame = (() => {
     if (winner) winner.points += debt;
     game.categories[index].result = { winner: winner?.name || null, id: winner?.id || null, bid: winner ? top.amount : 0, debt, stolen: !!top?.stolen, gift: !!top && !top.stolen && top.payer !== top.on };
     if (index + 1 < game.categories.length) return openLot(game, index + 1, now);
-    game.phase = "limo";
-    game.since = now;
-    game.timer = { at: now + TIMES.limo, next: "openShow" };
+    hold(game);
   }
   const refund = (game) => { const { top } = game.award; if (top) find(game, top.payer).points += top.amount; };
   // The award show: the winners come out one at a time, when the host opens each envelope.
@@ -258,6 +267,13 @@ globalThis.JavlaGame = (() => {
     game.phase = "reveal";
     game.award = { index: 0, opened: false };
     game.timer = null;
+  }
+  function nextEnvelope(game) {
+    const index = game.award.index + 1;
+    game.timer = null;
+    if (index >= game.categories.length) { game.phase = "finale"; return; }
+    game.phase = "reveal";
+    game.award = { index, opened: false };
   }
   // Whoever won has the stage for a while, unless they or the host cut it short.
   function endSpeech(game) {
@@ -270,7 +286,7 @@ globalThis.JavlaGame = (() => {
   }
 
   // Runs whatever was due by now.
-  const STEPS = { wheel: startWheel, wheelLands, nextTurn, spinRoulette, rouletteLands, nextRound, slotsLand, nextPull, openSale, hammer, settle, openShow, endSpeech };
+  const STEPS = { wheel: startWheel, wheelLands, nextTurn, spinRoulette, rouletteLands, nextRound, slotsLand, nextPull, openSale, hammer, settle, openShow, endSpeech, openTable, openMachines, nextEnvelope };
   function tick(game, now) {
     let changed = false;
     while (game.timer && now >= game.timer.at) {
@@ -285,7 +301,8 @@ globalThis.JavlaGame = (() => {
   // ---------- What players can do ----------
   const need = (ok, message) => { if (!ok) refuse(message); };
   const needMachine = (game, me) => need(game.phase === "slots" && !game.slots.closed && !game.slots.locked[me.id], "You've already played this round.");
-  const needStage = (game, me) => need(game.phase === "reveal" && game.award.speech?.ends && game.categories[game.award.index].result.id === me.id, "The stage isn't yours right now.");
+  const onStage = (game, me) => { const { id, partner } = game.categories[game.award.index].result; return id === me.id || partner?.id === me.id; };
+  const needStage = (game, me) => need(game.phase === "reveal" && game.award.speech?.ends && onStage(game, me), "The stage isn't yours right now.");
   const ACTIONS = {
     start(game, me, _, now) {
       need(game.phase === "lobby", "The show has already started.");
@@ -314,6 +331,11 @@ globalThis.JavlaGame = (() => {
     remove(game, me, { id }) {
       need(game.phase === "lobby" && id !== me.id, "You can only remove people before the show starts.");
       game.players = game.players.filter((p) => p.id !== id);
+    },
+    onward(game, me, _, now) {
+      need(game.ready, "Not yet.");
+      const [phase, next] = ONWARD[game.phase];
+      Object.assign(game, { ready: false, phase, since: now, timer: { at: now + TIMES[phase], next } });
     },
     skip(game) {
       need(game.phase === "welcome", "There is nothing to skip.");
@@ -401,7 +423,7 @@ globalThis.JavlaGame = (() => {
     },
     clearDebt(game, me, { id }) {
       need(me.power === "clear", "You don't have that power-up.");
-      need(["auction", "sold"].includes(game.phase), "You can't use that right now.");
+      need(["auction", "sold"].includes(game.phase) && !game.ready, "You can't use that right now.");
       const target = find(game, id);
       need(target && (debtOf(target) || shown(target) < 0), "They aren't in debt.");
       target.points = Math.max(0, target.points);
@@ -411,7 +433,7 @@ globalThis.JavlaGame = (() => {
     },
     steal(game, me, _, now) {
       need(me.power === "steal", "You don't have that power-up.");
-      need(["auction", "sold"].includes(game.phase), "You can steal while an award is up for auction.");
+      need(["auction", "sold"].includes(game.phase) && !game.ready, "You can steal while an award is up for auction.");
       const { top } = game.award;
       need(top, "There's no bid to steal yet.");
       need(top.owner !== me.id, "That bid is already yours.");
@@ -426,33 +448,52 @@ globalThis.JavlaGame = (() => {
       need(game.phase === "reveal" && !game.award.opened, "That envelope is already open.");
       game.award.opened = true;
       if (!game.categories[game.award.index].result.id) return;
-      game.award.speech = { ends: now + TIMES.speech, line: "", said: 0, move: null, moves: 0 };
+      game.award.speech = { ends: now + TIMES.speech, line: "", said: 0, by: null, move: null, moves: 0, mover: null, mooed: false };
       game.timer = { at: now + TIMES.speech, next: "endSpeech" };
     },
     say(game, me, { line }) {
       needStage(game, me);
       line = text(line, 140);
       need(line, "Type something first.");
-      Object.assign(game.award.speech, { line, said: game.award.speech.said + 1 });
+      Object.assign(game.award.speech, { line, by: me.id, said: game.award.speech.said + 1 });
     },
     move(game, me, { move }) {
       needStage(game, me);
-      need(MOVES.includes(move), "That isn't a move.");
-      Object.assign(game.award.speech, { move, moves: game.award.speech.moves + 1 });
+      const { speech, index } = game.award;
+      need(MOVES.includes(move) && (move !== "moo" || game.categories[index].penalty), "That isn't a move.");
+      Object.assign(speech, { move, mover: me.id, moves: speech.moves + 1, mooed: speech.mooed || move === "moo" });
+    },
+    partner(game, me, { id }) {
+      needStage(game, me);
+      const { pair, result } = game.categories[game.award.index];
+      const other = find(game, id);
+      need(pair && result.id === me.id && !result.partner, "You can't bring anyone up right now.");
+      need(other && other !== me, "Pick somebody else.");
+      result.partner = { id: other.id, name: other.name };
     },
     thanks(game, me) {
       needStage(game, me);
       endSpeech(game);
     },
-    nextAward(game) {
+    nextAward(game, me, _, now) {
       need(game.phase === "reveal" && game.award.opened, "Open the envelope first.");
-      game.timer = null;
-      if (game.award.index + 1 < game.categories.length) game.award = { index: game.award.index + 1, opened: false };
-      else game.phase = "finale";
+      if (!game.moment?.video || game.award.index + 1 !== game.moment.after) return nextEnvelope(game);
+      game.phase = "moment";
+      game.since = now;
+      game.timer = { at: now + TIMES.momentIntro + game.moment.seconds * 1000 + 1500, next: "nextEnvelope" };
+    },
+    skipMoment(game) {
+      need(game.phase === "moment", "There is nothing to skip.");
+      nextEnvelope(game);
+    },
+    goodbye(game, me, _, now) {
+      need(game.phase === "finale", "The show isn't over yet.");
+      game.phase = "goodbye";
+      game.since = now;
     },
     again(game) {
       need(game.phase !== "lobby", "The show hasn't started yet.");
-      Object.assign(game, { phase: "lobby", timer: null, wheel: null, roulette: null, slots: null, award: null });
+      Object.assign(game, { phase: "lobby", timer: null, ready: false, wheel: null, roulette: null, slots: null, award: null });
       game.players = game.players.filter((p) => p.online);
     },
     takeHost(game, me) {
@@ -464,9 +505,9 @@ globalThis.JavlaGame = (() => {
       game.host = id;
     }
   };
-  const OPEN = new Set(["twist", "auction", "sold", "limo", "reveal", "finale"]); // the surprises are out
-  const SECRET = new Set(["auction", "sold", "limo", "reveal"]); // who bid and who won is not
-  const HOST_ONLY = new Set(["start", "remove", "skip", "closeBets", "closeSlots", "closeAuction", "openEnvelope", "nextAward", "again", "giveHost"]);
+  const OPEN = new Set(["twist", "auction", "sold", "limo", "reveal", "moment", "finale", "goodbye"]); // the surprises are out
+  const SECRET = new Set(["auction", "sold", "limo", "reveal", "moment"]); // who bid and who won is not
+  const HOST_ONLY = new Set(["start", "remove", "onward", "skip", "closeBets", "closeSlots", "closeAuction", "openEnvelope", "nextAward", "skipMoment", "goodbye", "again", "giveHost"]);
 
   function act(game, id, message, now) {
     const me = find(game, id);
@@ -483,12 +524,13 @@ globalThis.JavlaGame = (() => {
     const me = find(game, id);
     const { phase, wheel, roulette, slots, award } = game;
     return {
-      now, code: game.code, phase, since: game.since, host: game.host, you: id,
+      now, code: game.code, phase, since: game.since, ready: !!game.ready, host: game.host, you: id,
       players: game.players.map((p) => ({ id: p.id, name: p.name, colour: p.colour, hat: p.hat, points: SECRET.has(phase) && p !== me ? shown(p) : p.points, online: p.online, mystery: !OPEN.has(phase) && !!p.power })),
       power: (OPEN.has(phase) && me?.power) || null, // until the twist, not even its owner knows
       news: game.news || null,
+      moment: phase === "moment" ? game.moment : null,
       categories: game.categories.map((c, i) => {
-        const out = !SECRET.has(phase) || (phase === "reveal" && (i < award.index || (i === award.index && award.opened)));
+        const out = !SECRET.has(phase) || (["reveal", "moment"].includes(phase) && (i < award.index || (i === award.index && award.opened)));
         return out || !c.result ? c : { ...c, result: { sold: !!c.result.winner, bid: c.result.bid } };
       }),
       wheel: phase === "wheel" ? wheel : null,

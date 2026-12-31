@@ -10,12 +10,12 @@ function el(tag, text, className) {
 }
 
 // ---------- Scenes ----------
-const SCENES = ["opening", "welcome", "wheel", "roulette", "slots", "twist", "auction", "limo", "stage", "finale"];
+const SCENES = ["opening", "welcome", "wheel", "roulette", "slots", "twist", "auction", "limo", "stage", "finale", "interlude", "moment", "goodbye"];
 let scene = "opening";
 function go(next) {
   const changed = scene !== next;
   scene = next;
-  if (next !== "twist" && next !== "limo") casino.enter({ auction: "auction", stage: "gala", finale: "gala" }[next] || "casino");
+  if (next !== "twist" && next !== "limo") casino.enter({ auction: "auction", stage: "gala", moment: "gala", finale: "gala", goodbye: "gala" }[next] || "casino");
   for (const s of SCENES) $(s).hidden = s !== next;
   document.body.classList.toggle("in-casino", next !== "opening");
   document.body.classList.toggle("playing", next !== "opening" && next !== "welcome");
