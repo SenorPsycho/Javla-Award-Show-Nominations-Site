@@ -34,19 +34,22 @@ const wheels = (() => {
   // The turn that puts a point inside a slice under the pointer at the top
   const restAngle = (slice, offset = 0.5) => -TURN / 4 - (slice + 0.15 + offset * 0.7) * SLICE;
   let lastTick = null;
-  function prize(canvas, wheel, now) {
+  // held: how far someone's hand has already turned it
+  function prize(canvas, wheel, now, held = 0) {
     const from = restAngle(wheel.rest, wheel.restOffset);
-    let angle = from, moving = false;
+    let angle = from + held, moving = false;
     if (wheel.spin) {
       const t = Math.min(1, Math.max(0, (now - wheel.spin.at) / (TIMES.wheelSpin - 300)));
       moving = t < 1;
       let to = restAngle(wheel.spin.slice, wheel.spin.offset);
-      while (to < from) to += TURN;
-      angle = from + (to + TURN * 6 - from) * easeOut(t);
-      const at = Math.floor(angle / SLICE);
-      if (moving && lastTick !== null && at !== lastTick) sound.tick();
-      lastTick = at;
-    } else lastTick = null;
+      const way = wheel.spin.way || 1;
+      while ((to - from) * way < 0) to += TURN * way;
+      while ((to - from) * way > TURN) to -= TURN * way;
+      angle = from + (to + TURN * 6 * way - from) * easeOut(t) + held * (1 - easeOut(t));
+    }
+    const at = Math.floor(angle / SLICE);
+    if ((moving || held) && lastTick !== null && at !== lastTick) sound.tick();
+    lastTick = moving || held ? at : null;
 
     const g = fit(canvas);
     ring(g, 98, "#1d0b2e");

@@ -6,14 +6,14 @@ globalThis.JavlaGame = (() => {
   const RULES = {
     minPlayers: 2,
     maxPlayers: 15,
-    startPoints: 0,
+    startPoints: 1000,
     // "?" is a mystery slice. Each game hides one power-up behind each of the two.
-    wheel: [50, -25, 100, "?", 25, -50, 75, -10, "?", 150, -25, 10],
+    wheel: [500, -250, 1000, "?", 250, -500, 750, -100, "?", 1500, -250, 100],
     rounds: 3,
     slotRounds: 3,
-    slotMin: 50, // everyone may bet this much on a pull, however deep in debt; more needs the points
-    maxDebt: 100, // how far below zero a roulette bet may take you
-    chips: [5, 10, 25, 50]
+    slotMin: 500, // everyone may bet this much on a pull, however deep in debt; more needs the points
+    maxDebt: 1000, // how far below zero a roulette bet may take you
+    chips: [50, 100, 250, 500]
   };
   const TIMES = { welcome: 17000, wheelSpin: 6500, wheelRest: 3500, rouletteSpin: 8000, rouletteRest: 5000, slotsSpin: 5500, slotsRest: 4500, twist: 13000, auction: 30000, lastCall: 10000 };
   const POWERS = ["clear", "steal"];
@@ -115,8 +115,8 @@ globalThis.JavlaGame = (() => {
     game.wheel = { order: shuffle(game.players.map((p) => p.id)), turn: 0, spin: null, rest: 0 };
     game.timer = null;
   }
-  function spinWheel(game, now) {
-    game.wheel.spin = { slice: random(RULES.wheel.length), offset: random(1000) / 1000, at: now, landed: false };
+  function spinWheel(game, now, way) {
+    game.wheel.spin = { way, slice: random(RULES.wheel.length), offset: random(1000) / 1000, at: now, landed: false };
     game.timer = { at: now + TIMES.wheelSpin, next: "wheelLands" };
   }
   function wheelLands(game, now) {
@@ -285,11 +285,11 @@ globalThis.JavlaGame = (() => {
       need(game.phase === "welcome", "There is nothing to skip.");
       startWheel(game);
     },
-    spin(game, me, _, now) {
+    spin(game, me, { way }, now) {
       need(game.phase === "wheel" && !game.wheel.spin, "The wheel is busy.");
       const turn = find(game, game.wheel.order[game.wheel.turn]);
       need(turn === me || (me.id === game.host && !turn.online), "It isn't your turn to spin.");
-      spinWheel(game, now);
+      spinWheel(game, now, way === -1 ? -1 : 1); // the way it turns is only for show
     },
     bet(game, me, { spot, amount }) {
       const { roulette } = game;

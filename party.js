@@ -255,7 +255,7 @@ const party = (() => {
       if (beat !== playing) {
         playing = beat;
         beats.forEach((b, i) => { b.hidden = i !== beat; });
-        if (beat) sound.shot(); else sound.power();
+        if (beat) sound.shot(); else { sound.power(); chipRain(); }
       }
       requestAnimationFrame(frame);
     })();
@@ -284,6 +284,7 @@ const party = (() => {
 
   // ---------- Prize wheel ----------
   let spinning = false;
+  let held = 0, grip = null; // the wheel in your hand: how far it is turned, and the drag doing it
   function wheel(before) {
     const { order, turn, spin } = state.wheel;
     const p = player(order[turn]);
@@ -296,17 +297,62 @@ const party = (() => {
     } else {
       $("wheelTitle").textContent = mine ? (spin ? "Come on\u2026" : "Your spin") : spin ? `${p.name} is spinning` : `${p.name} is up`;
       const left = order.length - turn - 1;
-      $("wheelNote").textContent = left ? `${left} more to spin after ${mine ? "you" : p.name}.` : "Last spin.";
+      $("wheelNote").textContent = (mine && !spin ? "Swipe the wheel or use the button. " : "") + (left ? `${left} more to spin after ${mine ? "you" : p.name}.` : "Last spin.");
     }
     const cover = hosting() && !p.online;
+    if (spin) grip = null;
+    else if (!grip) held = 0;
+    $("wheelCanvas").classList.toggle("grab", !spin && (mine || cover));
     show("spinBtn", !spin && (mine || cover));
     $("spinBtn").textContent = mine ? "Spin the wheel" : `Spin for ${p.name}`;
     if (!spinning) (function frame() {
-      spinning = scene === "wheel" && !!state?.wheel && wheels.prize($("wheelCanvas"), state.wheel, now());
+      spinning = scene === "wheel" && !!state?.wheel && wheels.prize($("wheelCanvas"), state.wheel, now(), held);
       if (spinning) requestAnimationFrame(frame);
     })();
   }
   $("spinBtn").onclick = () => send("spin");
+
+  // Grab the wheel and flick it. The lobby server still picks where it stops.
+  const FLICK = 1.2; // radians a second at release; anything slower lets go of the wheel
+  const reach = (e) => {
+    const box = $("wheelCanvas").getBoundingClientRect();
+    return Math.atan2(e.clientY - box.top - box.height / 2, e.clientX - box.left - box.width / 2);
+  };
+  const turned = () => wheels.prize($("wheelCanvas"), state.wheel, now(), held);
+  $("wheelCanvas").onpointerdown = (e) => {
+    if (busy || grip || e.button || !$("wheelCanvas").classList.contains("grab")) return;
+    $("wheelCanvas").setPointerCapture(e.pointerId);
+    grip = { id: e.pointerId, angle: reach(e), trail: [[e.timeStamp, held]] };
+  };
+  $("wheelCanvas").onpointermove = (e) => {
+    if (grip?.id !== e.pointerId) return;
+    const angle = reach(e);
+    held += Math.atan2(Math.sin(angle - grip.angle), Math.cos(angle - grip.angle)); // the short way round
+    grip.angle = angle;
+    grip.trail.push([e.timeStamp, held]);
+    turned();
+  };
+  $("wheelCanvas").onpointerup = $("wheelCanvas").onpointercancel = (e) => {
+    if (grip?.id !== e.pointerId) return;
+    const recent = grip.trail.filter(([at]) => e.timeStamp - at < 120);
+    const [at, from] = recent[0] || [0, held];
+    const speed = recent.length > 1 ? (held - from) / Math.max(0.016, (e.timeStamp - at) / 1000) : 0;
+    const flicked = e.type === "pointerup" && Math.abs(speed) >= FLICK;
+    if (flicked) send("spin", { way: Math.sign(speed) });
+    const loose = grip = { id: null }; // it keeps rolling until the server answers, or eases back
+    let last = performance.now();
+    const until = last + 1500;
+    (function roll(time) {
+      if (grip !== loose || scene !== "wheel" || !state?.wheel) return;
+      const step = Math.min(0.05, Math.max(0, (time - last) / 1000));
+      last = time;
+      if (flicked && time < until) held += Math.sign(speed) * Math.min(12, Math.abs(speed)) * step;
+      else held *= Math.exp(-9 * step);
+      if (Math.abs(held) < 0.005) { held = 0; grip = null; }
+      turned();
+      if (grip) requestAnimationFrame(roll);
+    })(last);
+  };
 
   // ---------- Roulette ----------
   const OUTSIDE = [["first", "1\u201312"], ["second", "13\u201324"], ["third", "25\u201336"], ["low", "1\u201318"], ["even", "Even"], ["red", "Red"], ["black", "Black"], ["odd", "Odd"], ["high", "19\u201336"]];
