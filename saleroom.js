@@ -183,7 +183,7 @@ const saleroom = (() => {
     g.stroke();
   }
 
-  // lot: { prop, count, bidAt, soldAt, sold }; times are seconds on the same clock as t
+  // lot: { prop, count, bidAt, soldAt, sold, people }; times are seconds on the same clock as t
   function draw(canvas, lot, t) {
     const ratio = Math.min(devicePixelRatio, 2);
     const w = Math.round(canvas.clientWidth * ratio) || 600, h = Math.round(canvas.clientHeight * ratio) || 300;
@@ -233,16 +233,18 @@ const saleroom = (() => {
     if (sinceSold >= 0) swing = sinceSold < 0.25 ? 0.55 + sinceSold * 1.8 : sinceSold < 0.36 ? 1 - (sinceSold - 0.25) * 9 : sinceSold < 0.6 ? 0.3 * Math.sin(((sinceSold - 0.36) / 0.24) * Math.PI) : 0;
     auctioneer(g, half < 170 ? half * 0.55 : 105, Math.max(0, swing));
 
-    // The crowd, two rows deep
+    // A row of masked strangers does the bidding. You and your friends sit in front of them, giving nothing away.
     const raised = 1 - sinceBid / 1.7; // 1 just after a bid, then falling
-    for (const [row, y, s, tone] of [[0, 78, 11, "#2a1024"], [1, 92, 14, "#160816"]]) {
+    for (const [row, y, s, tone] of [[0, 68, 11, "#2a1024"]]) {
       const gap = s * 2.5, n = Math.floor(half / gap);
       const pick = ((lot.count * 7919 + 3) % (n * 2 + 1)) - n;
       for (let i = -n; i <= n; i++) {
-        const up = lot.count && lot.count % 2 === row && i === pick && raised > 0 && raised <= 1 ? raised : 0;
-        masked(g, i * gap + (row ? gap / 2 : 0), y + Math.sin(t * 1.3 + i * 2.1 + row) * 0.7, s, tone, up, t);
+        const up = lot.count && i === pick && raised > 0 && raised <= 1 ? raised : 0;
+        masked(g, i * gap, y + Math.sin(t * 1.3 + i * 2.1 + row) * 0.7, s, tone, up, t);
       }
     }
+    const seats = lot.people, gap = Math.min(44, (half * 2 - 40) / Math.max(1, seats.length - 1));
+    seats.forEach((p, i) => cast.draw(g, (i - (seats.length - 1) / 2) * gap, 143, 64, p, { back: true, seated: true, bob: Math.sin(t * 1.5 + i * 1.9) * 0.012 }, t + i));
     if (sinceSold > 0.34) {
       const k = 1 + Math.max(0, 1 - (sinceSold - 0.34) * 6) * 1.6;
       g.save();

@@ -313,30 +313,9 @@ const extraction = (() => {
   }
 
   // One guest, standing on y or hanging by the hands from it
-  function drawGuest(g, x, y, size, colour, hanging, kick) {
-    g.save();
-    g.translate(x, hanging ? y + size * 0.34 : y - size);
-    g.lineCap = "round";
-    g.strokeStyle = "#12061b";
-    g.lineWidth = size * 0.13;
-    const limb = (...points) => { g.beginPath(); for (const [px, py] of points) g.lineTo(px * size, py * size); g.stroke(); };
-    limb([-0.07, 0.6], [-0.1 - kick, 0.97]);
-    limb([0.07, 0.6], [0.1 - kick * 0.6, 0.97]);
-    g.strokeStyle = colour;
-    g.lineWidth = size * 0.1;
-    if (hanging) { limb([-0.13, 0.28], [-0.03, -0.3]); limb([0.13, 0.28], [0.03, -0.3]); }
-    else { limb([-0.15, 0.28], [-0.2, 0.56]); limb([0.15, 0.28], [0.2, 0.56]); }
-    g.fillStyle = colour;
-    g.beginPath();
-    g.roundRect(-0.17 * size, 0.2 * size, 0.34 * size, 0.42 * size, 0.09 * size);
-    g.fill();
-    g.fillStyle = "#e8b48f";
-    g.beginPath();
-    g.arc(0, 0.09 * size, 0.12 * size, 0, TURN);
-    g.fill();
-    g.fillStyle = "#12061b"; // sunglasses
-    g.fillRect(-0.11 * size, 0.05 * size, 0.22 * size, 0.05 * size);
-    g.restore();
+  function drawGuest(g, x, y, size, who, hanging, kick) {
+    if (hanging) cast.draw(g, x, y + size * 1.31, size, who, { l: [-0.03, -0.3], r: [0.03, -0.3], step: kick }, 0.6);
+    else cast.draw(g, x, y, size, who, { step: kick }, 0.6);
   }
   // Where guest i of count holds on: how far down the rope, and on which side of it
   const place = (i, count) => {
@@ -355,7 +334,7 @@ const extraction = (() => {
     people.forEach((p, i) => {
       const { share, side } = place(i, people.length);
       const [px, py] = at(share);
-      drawGuest(g, px + side * size * 0.3, py, size, p.colour, true, Math.sin(t * 7 + i * 1.9) * 0.1);
+      drawGuest(g, px + side * size * 0.3, py, size, p, true, Math.sin(t * 7 + i * 1.9) * 0.1);
       if (!names) return;
       const left = side ? side < 0 : i % 2 === 1;
       g.font = `700 ${Math.max(size * 0.42, names)}px "Barlow Condensed", sans-serif`;
@@ -397,7 +376,7 @@ const extraction = (() => {
       const holdX = c + side * guest * 0.3, holdY = ropeTop + ropeFull * share + guest * 1.34; // where the feet end up
       const y = groundY + (holdY - groundY) * up - Math.sin(up * Math.PI) * h * 0.03;
       const holding = up > 0.6;
-      drawGuest(g, groundX + (holdX - groundX) * up, holding ? y - guest * 1.34 : y, guest, p.colour, holding, Math.sin(t * 16 + i) * 0.12);
+      drawGuest(g, groundX + (holdX - groundX) * up, holding ? y - guest * 1.34 : y, guest, p, holding, Math.sin(t * 16 + i) * 0.12);
     }
     const tile = (strip, shift, y) => {
       const x0 = -(((shift % strip.width) + strip.width) % strip.width);

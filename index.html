@@ -31,6 +31,7 @@
       <label class="field">Your name
         <input id="nameInput" maxlength="16" required autocomplete="nickname">
       </label>
+      <div id="joinLook"></div>
       <button type="submit" id="joinBtn" class="big">Join the lobby</button>
       <button type="button" id="botsBtn" class="link">Try it alone with bots</button>
     </form>
@@ -61,7 +62,7 @@
 
   <section id="wheel" class="scene" hidden>
     <h2 id="wheelTitle" class="cat-name" tabindex="-1" aria-live="polite"></h2>
-    <canvas id="wheelCanvas" class="disc" role="img" aria-label="Prize wheel"></canvas>
+    <div class="stand"><canvas id="wheelCanvas" class="disc" role="img" aria-label="Prize wheel"></canvas><canvas id="wheelCrew" class="crew" aria-hidden="true"></canvas></div>
     <button type="button" id="spinBtn" class="big">Spin the wheel</button>
     <p id="wheelNote" class="note"></p>
   </section>
@@ -76,6 +77,7 @@
       <canvas id="rouletteCanvas" class="disc" role="img" aria-label="Roulette wheel"></canvas>
       <div class="bets">
         <p id="roundNote" class="note" aria-live="polite"></p>
+        <div id="rail" class="rail"></div>
         <div id="cloth" class="cloth"></div>
         <div class="chips" role="group" aria-label="Chip size" id="chips"></div>
         <div class="row">
@@ -83,6 +85,7 @@
           <button type="button" id="clearBtn" class="big alt">Clear bets</button>
           <button type="button" id="closeBetsBtn" class="plain">Spin without waiting</button>
         </div>
+        <canvas id="tableCrew" class="crew" aria-hidden="true"></canvas>
       </div>
     </div>
   </section>
@@ -151,10 +154,21 @@
   <section id="stage" class="scene" hidden>
     <h2 id="catName" class="cat-name" tabindex="-1"></h2>
     <div id="plate" class="plate"><canvas id="matrix" class="matrix" aria-hidden="true"></canvas></div>
-    <p id="passed" class="passed" hidden></p>
-    <ul id="verdict" class="verdict" aria-live="polite"></ul>
-    <button type="button" id="envelopeBtn" class="big">Open the envelope</button>
+    <div class="outcome"><p id="passed" class="passed" hidden></p><ul id="verdict" class="verdict" aria-live="polite"></ul></div>
+    <div class="podium"><canvas id="ceremony" aria-hidden="true"></canvas><p id="bubble" class="bubble" aria-live="polite" hidden></p></div>
+    <p id="speechNote" class="note" hidden></p>
+    <form id="speechForm" class="speech" hidden>
+      <input id="speechInput" maxlength="140" autocomplete="off" aria-label="Your speech" placeholder="Type a line, or just say it out loud">
+      <button type="submit" class="small main">Say it</button>
+      <div class="row">
+        <button type="button" class="small" data-move="raise">Raise the trophy</button>
+        <button type="button" class="small" data-move="bow">Take a bow</button>
+        <button type="button" class="small" data-move="cry">Cry</button>
+        <button type="button" id="thanksBtn" class="small">I'm done</button>
+      </div>
+    </form>
     <div class="row">
+      <button type="button" id="envelopeBtn" class="big">Open the envelope</button>
       <button type="button" class="plain take-host" hidden>Take over as host</button>
       <button type="button" class="plain restart" hidden>Start over</button>
     </div>
@@ -162,6 +176,7 @@
 
   <section id="finale" class="scene" hidden>
     <h2 id="finaleTitle" class="cat-name" tabindex="-1">Your 2026 winners</h2>
+    <canvas id="lineUp" class="line-up" aria-hidden="true"></canvas>
     <ol id="winners" class="winners"></ol>
     <button type="button" id="againBtn" class="big alt">Play again</button>
     <button type="button" class="plain take-host" hidden>Take over as host</button>
@@ -192,10 +207,11 @@
 
 <dialog id="renameDialog" aria-labelledby="renameTitle">
   <form id="renameForm" method="dialog">
-    <h2 id="renameTitle">Change your name</h2>
-    <label class="field">New name
+    <h2 id="renameTitle">Change your look</h2>
+    <label class="field">Your name
       <input id="renameInput" maxlength="16" required autocomplete="nickname">
     </label>
+    <div id="newLook"></div>
     <div class="setup-actions"><span class="grow"></span><button type="button" id="renameCancelBtn" class="small">Cancel</button><button type="submit" class="small main">Save</button></div>
   </form>
 </dialog>
@@ -212,6 +228,7 @@
 
 <script src="config.js"></script>
 <script src="categories.js"></script>
+<script src="characters.js"></script>
 <script src="road.js"></script>
 <script src="sound.js"></script>
 <script src="show.js"></script>
@@ -222,6 +239,7 @@
 <script src="game.js"></script>
 <script src="net.js"></script>
 <script src="wheels.js"></script>
+<script src="crew.js"></script>
 <script src="party.js"></script>
 </body>
 </html>

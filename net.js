@@ -4,14 +4,14 @@ const net = (() => {
   const server = /\.github\.io$|^$/.test(location.hostname) ? LOBBY_SERVER || null : location.origin;
 
   // events: state, token, refused, gone, down
-  function live({ name, token, back }, events) {
+  function live({ name, token, back, look }, events) {
     let socket, retry, heartbeat, heard, over = false, tries = 0;
     function connect() {
       socket = new WebSocket(`${server.replace(/^http/, "ws")}/api/lobby`);
       const mine = socket;
       socket.onopen = () => {
         heard = Date.now();
-        socket.send(JSON.stringify({ do: "join", name, token, back }));
+        socket.send(JSON.stringify({ do: "join", name, token, back, look }));
         heartbeat = setInterval(() => {
           if (Date.now() - heard > 45000) mine.close();
           else if (mine.readyState === WebSocket.OPEN) mine.send("ping");
@@ -44,10 +44,10 @@ const net = (() => {
     };
   }
 
-  function practice(name, events, bots = 4) {
+  function practice(name, look, events, bots = 4) {
     const Game = JavlaGame;
     const game = Game.create("BOTS", JAVLA_AWARDS);
-    const me = Game.join(game, name, null, "me");
+    const me = Game.join(game, name, null, "me", look);
     for (const bot of ["Lucky Bot", "Broke Bot", "Loud Bot", "Shady Bot", "Tilted Bot", "Sleepy Bot", "Petty Bot", "Rich Bot", "Smug Bot", "Wild Bot", "Salty Bot", "Dizzy Bot", "Cocky Bot", "Zen Bot"].slice(0, bots)) Game.join(game, bot, null, bot);
     const any = (list) => list[Math.floor(Math.random() * list.length)];
     let clock, thinking;
@@ -93,10 +93,18 @@ const net = (() => {
           const amount = (top?.amount || 0) + any([50, 50, 100, 100, 250]);
           if (Math.random() < 0.45 || top?.owner === p.id || amount > p.wants.most) return false;
           return act(p, { do: "bid", on: p.id, amount });
+        },
+        reveal() {
+          const { index, speech } = game.award;
+          const p = game.players.find((x) => x.id === game.categories[index].result.id);
+          if (!speech?.ends || p === me || Date.now() < speech.ends - Game.TIMES.speech + 9000 || speech.said > 2) return false;
+          if (speech.said === speech.moves) return act(p, { do: "move", move: any(["raise", "bow", "cry"]) });
+          if (Math.random() < 0.75) return false; // a pause, so there is time to read
+          return act(p, { do: "say", line: any(["I'd like to thank my power supply.", "I practised this in the mirror. I have no mirror.", "This is worth every point I didn't have.", "To everyone who doubted me: fair.", "I was programmed to say I'm speechless.", "Mum, I made it. Mum is a toaster."]) });
         }
       }[game.phase]?.();
       if (moved) changed();
-      else if (game.phase === "auction") thinking = setTimeout(think, 900);
+      else if (game.phase === "auction" || game.award?.speech?.ends) thinking = setTimeout(think, 900);
     }
     queueMicrotask(changed);
     return {

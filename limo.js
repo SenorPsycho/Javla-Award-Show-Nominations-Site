@@ -188,18 +188,8 @@ const limo = (() => {
       g.fillStyle = "#7a2bb0a0"; // party lights inside
       g.fillRect(-150, -66, 222, 30);
       riders.forEach((p, i) => {
-        const rx = -132 + ((i + 0.5) * 196) / riders.length, s = Math.min(9, 88 / riders.length);
-        const bob = Math.sin(roll * 0.6 + i * 1.7) * 1.2;
-        g.fillStyle = p.colour;
-        g.beginPath();
-        g.roundRect(rx - s, -47 + bob, s * 2, 14, 4);
-        g.fill();
-        g.fillStyle = "#e8b48f";
-        g.beginPath();
-        g.arc(rx, -52 + bob, s * 0.72, 0, TURN);
-        g.fill();
-        g.fillStyle = "#12061b";
-        g.fillRect(rx - s * 0.65, -54 + bob, s * 1.3, s * 0.35);
+        const rx = -132 + ((i + 0.5) * 196) / riders.length;
+        cast.draw(g, rx, -20, Math.min(34, 420 / riders.length), p, { seated: true, bob: Math.sin(roll * 0.6 + i * 1.7) * 0.03 }, 0.6);
       });
       g.restore();
     }
@@ -280,7 +270,7 @@ const limo = (() => {
       const lane = (i % lanes) - (Math.min(lanes, people.length) - 1) / 2;
       const s = guest * (0.55 + share * 0.5);
       const x = c + lane * s * 0.72, y = h * (from + (to - from) * share);
-      drawGuest(g, x, y, s, p.colour, false, Math.sin(t * 13 + i * 2) * 0.13);
+      drawGuest(g, x, y, s, p, false, Math.sin(t * 13 + i * 2) * 0.13);
       return { x, y, s };
     };
     const byRow = (i) => Math.floor(i / lanes) * (people.length > 8 ? 0.2 : 0.3);
