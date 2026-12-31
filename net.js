@@ -65,7 +65,7 @@ const net = (() => {
       const moved = {
         wheel() {
           const p = game.players.find((x) => x.id === game.wheel.order[game.wheel.turn]);
-          return !game.wheel.spin && p !== me && act(p, { do: "spin" });
+          return game.wheel.open && !game.wheel.spin && p !== me && act(p, { do: "spin" });
         },
         roulette() {
           if (game.roulette.spin) return false;

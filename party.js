@@ -152,7 +152,7 @@ const party = (() => {
     draw(before);
   }
   const SCENE_OF = { lobby: "opening", sold: "auction", reveal: "stage", lift: "interlude", chase: "interlude" };
-  const ONWARD = { wheel: "To the roulette table", roulette: "To the slot machines", slots: "Continue the show", sold: "Call the limo" };
+  const ONWARD = { wheel: "To the roulette table", roulette: "To the slot machines", slots: "Continue the show", sold: "Call the limo", twist: "Start the auction" };
   function draw(before) {
     go(SCENE_OF[state.phase] || state.phase);
     header();
@@ -163,7 +163,7 @@ const party = (() => {
     show("onward", state.ready);
     if (!state.ready) return;
     show("onwardBtn", hosting());
-    $("onwardBtn").textContent = ONWARD[state.phase];
+    $("onwardBtn").textContent = state.phase === "wheel" && !state.wheel.open ? "Start the spins" : ONWARD[state.phase];
     $("onwardWait").textContent = hosting() ? "" : `Waiting for ${hostName()} to move the show on.`;
   }
   function header() {
@@ -176,7 +176,7 @@ const party = (() => {
     show("scores", ["wheel", "roulette", "slots"].includes(phase));
     const status = (p) => {
       if (!p.online) return "offline";
-      if (phase === "wheel" && state.wheel.order[state.wheel.turn] === p.id) return "spinning";
+      if (phase === "wheel" && state.wheel.order[state.wheel.turn] === p.id) return state.wheel.open ? "spinning" : "goes first";
       if (phase === "roulette") {
         const { results, locked, stakes } = state.roulette;
         if (results) return p.id in results ? change(results[p.id]) : "sat out";
@@ -421,7 +421,7 @@ const party = (() => {
   let spinning = false;
   let held = 0, grip = null; // the wheel in your hand: how far it is turned, and the drag doing it
   function wheel(before) {
-    const { order, turn, spin } = state.wheel;
+    const { order, turn, spin, open } = state.wheel;
     const p = player(order[turn]);
     const mine = p.id === state.you;
     const prize = spin && RULES.wheel[spin.slice];
@@ -434,6 +434,9 @@ const party = (() => {
         else if (prize > 0) chipRain(prize);
         else busted();
       }
+    } else if (!open) {
+      $("wheelTitle").textContent = "The prize wheel";
+      $("wheelNote").textContent = `One spin each. ${mine ? "You go" : `${p.name} goes`} first.`;
     } else {
       $("wheelTitle").textContent = mine ? (spin ? "Come on\u2026" : "Your spin") : spin ? `${p.name} is spinning` : `${p.name} is up`;
       const left = order.length - turn - 1;
@@ -442,8 +445,8 @@ const party = (() => {
     const cover = hosting() && !p.online;
     if (spin) grip = null;
     else if (!grip) held = 0;
-    $("wheelCanvas").classList.toggle("grab", !spin && (mine || cover));
-    show("spinBtn", !spin && (mine || cover));
+    $("wheelCanvas").classList.toggle("grab", open && !spin && (mine || cover));
+    show("spinBtn", open && !spin && (mine || cover));
     $("spinBtn").textContent = mine ? "Spin the wheel" : `Spin for ${p.name}`;
     if (!spinning) (function frame() {
       spinning = scene === "wheel" && !!state?.wheel && wheels.prize($("wheelCanvas"), state.wheel, now(), held);
