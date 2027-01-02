@@ -192,7 +192,7 @@ const derby = (() => {
   // ---------- The betting page's picture ----------
   const still = {};
   function paddock(canvas, view, now) {
-    const { g, w, h } = cast.open(canvas), { players, odds, bets, locked, winners = [], age = Infinity } = view;
+    const { g, w, h } = cast.open(canvas), { host, odds, bets, locked, winners = [], age = Infinity } = view, players = [...(host ? [host] : []), ...view.players];
     const t = calm.matches ? 1 : now / 1000, n = players.length, came = calm.matches ? 99 : age;
     const ratio = Math.min(devicePixelRatio, 2), key = `${Math.round(w * ratio)} ${Math.round(h * ratio)}`;
     if (still.key !== key) Object.assign(still, { key, back: sheet(Math.round(w * ratio), Math.round(h * ratio), (b, bw, bh) => {
@@ -261,9 +261,10 @@ const derby = (() => {
       else if (in_) Object.assign(pose, ARMS_FOLDED);
       else if ((t * 0.25 + i * 0.37) % 1 > 0.5) pose.r = [0.1, 0.2]; // hand on the chin, thinking
       g.globalAlpha = p.online === false ? 0.42 : 1;
-      const hands = cast.draw(g, x, y, tall, p, { ...pose, seated: true }, t + i);
+      // The host is the one calling the races, at the end of the rail
+      const hands = p === host ? cast.host(g, x, y, tall * 1.05, p, { seated: true, bob: pose.bob, talk: k === 1 && Math.sin(t * 0.9) > -0.2, l: [-0.32, 0.2 + 0.03 * Math.sin(t * 2.4)] }, t) : cast.draw(g, x, y, tall, p, { ...pose, seated: true }, t + i);
       if (backed) ticket(g, hands.r, tall, bet.horse);
-      if (named) cast.name(g, p.name.length > 11 ? `${p.name.slice(0, 10)}\u2026` : p.name, x, h - 5, Math.min(16, gap * 0.2 + 3));
+      if (named) cast.name(g, p === host ? "Host" : p.name.length > 11 ? `${p.name.slice(0, 10)}\u2026` : p.name, x, h - 5, Math.min(16, gap * 0.2 + 3));
       g.globalAlpha = 1;
     });
   }
@@ -567,7 +568,7 @@ const derby = (() => {
       neon(g, x + fs * 0.4, h * 0.155, fs, name.toUpperCase(), since - 0.15);
       words(g, `Paid ${odds[first]} to 1`, x, h * 0.155 + fs * 0.86, Math.max(h * 0.026, fs * 0.32), w * 0.9, "#ffdf9f");
       const won = results?.[you], k = clamp((since - 0.8) / 0.35);
-      const text = won > 0 ? `YOU WON ${won}` : won < 0 ? `YOU LOST ${-won}` : "YOU SAT THIS ONE OUT";
+      const text = !players.some((p) => p.id === you) ? (up.length ? `${up.length} BACKED THE WINNER` : "NOBODY SAW THAT COMING") : won > 0 ? `YOU WON ${won}` : won < 0 ? `YOU LOST ${-won}` : "YOU SAT THIS ONE OUT";
       if (k) {
         g.save();
         g.globalAlpha *= k;

@@ -198,7 +198,7 @@ const gate = (() => {
   const unveil = () => { pulled = performance.now(); sound.whoosh(); setTimeout(sound.fanfare, 450); };
 
   // clock: seconds since the gate came up
-  function play({ canvas, people, clock, going }) {
+  function play({ canvas, people, host, clock, going }) {
     let g, w, h, back, front, drape, top, prize;
     pulled = null;
     function size() {
@@ -258,7 +258,14 @@ const gate = (() => {
       curtains(g, w, h, drape, smooth(clamp(t / 1.8)), t, floor + h * 0.005);
       g.drawImage(top, 0, 0);
 
-      // The crew is the audience: backs to us, and now and then someone turns round
+      // The host is on stage next to it, and throws an arm out when it is uncovered
+      if (host) {
+        const tall = Math.min(r * 0.8, h * 0.24), x = Math.min(w - tall * 0.3, c + r * 1.3 + tall * 0.3); // low enough for the rule above them
+        const talk = !off && t > 1.8 && Math.sin(t * 0.9) > -0.2;
+        cast.host(g, x, floor + h * 0.004, tall, host, { talk, l: off ? [-0.38, 0.08] : [-0.34, 0.3 + 0.02 * Math.sin(t * 2.5)], bob: 0.008 * Math.sin(t * 2) + 0.05 * shown * Math.abs(Math.sin(t * 6)) }, t);
+      }
+
+      // The players are the audience: backs to us, and now and then someone turns round
       const n = people.length, rows = Math.ceil(n / (w < h ? 5 : 15)), per = Math.ceil(n / rows);
       const tall = Math.min(h * (rows > 2 ? 0.115 : rows > 1 ? 0.13 : 0.15), (w * 0.94) / per / 0.62);
       const turning = Math.floor(t / 2.6) * 7 % n, beat = (t % 2.6) / 2.6;

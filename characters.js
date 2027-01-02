@@ -158,7 +158,7 @@ const cast = (() => {
   // ---------- A character ----------
   // x is the middle and y the ground under the feet. pose, all optional:
   // l, r: where the hands are, from the middle of the body in units; step: legs apart as they walk;
-  // sad, talk, back (seen from behind), bob, lean (radians), seated (no legs), cheer (0 to 1: arms up)
+  // sad, talk, tash (a moustache), back (seen from behind), bob, lean (radians), seated (no legs), cheer (0 to 1: arms up)
   function draw(g, x, y, size, who, pose = {}, t = 0) {
     const [, colour] = COLOURS[who.colour] || COLOURS[0];
     const cheer = pose.cheer || 0;
@@ -240,6 +240,7 @@ const cast = (() => {
       g.fillRect(-0.15, -0.04, 0.3, 0.02);
       g.fillStyle = "#ffffff70";
       for (const s of [-1, 1]) g.fillRect(s * 0.066 - 0.035, -0.033, 0.03, 0.013);
+      if (pose.tash) { g.beginPath(); g.roundRect(-0.036, 0.03, 0.072, 0.042, 0.01); g.fillStyle = "#1a0f0c"; g.fill(); g.fillStyle = INK; }
       g.beginPath();
       if (pose.talk) { g.ellipse(0, 0.09, 0.035, 0.012 + Math.abs(Math.sin(t * 13)) * 0.028, 0, 0, TURN); g.fillStyle = "#7a1433"; g.fill(); }
       else {
@@ -259,6 +260,23 @@ const cast = (() => {
     // Where the hands ended up, for whatever they are holding
     const place = (side, at) => { const [hx, hy] = hand(side, at); return [x + hx * size, y + (hy - 0.97 - (pose.bob || 0)) * size]; };
     return { l: place(-1, pose.l), r: place(1, pose.r) };
+  }
+  // The host: a microphone in hand, up at the mouth while they talk. The other hand is free for pose.l.
+  // pose.tash: the auctioneer's toothbrush moustache, like Chaplin's
+  function host(g, x, y, size, who, pose = {}, t = 0) {
+    const hands = draw(g, x, y, size, who, { r: pose.talk ? [0.15, 0.2] : [0.24, 0.3], ...pose }, t), [hx, hy] = hands.r;
+    g.save();
+    g.translate(hx, hy);
+    g.rotate(pose.talk ? -0.75 : 0.25);
+    g.scale(size, size);
+    g.fillStyle = INK;
+    g.beginPath(); g.roundRect(-0.02, -0.06, 0.04, 0.17, 0.015); g.fill();
+    g.fillStyle = "#ffcb72";
+    g.fillRect(-0.027, -0.07, 0.054, 0.018);
+    g.beginPath(); g.arc(0, -0.1, 0.042, 0, TURN); g.fillStyle = "#cbbfd4"; g.fill();
+    g.lineWidth = 0.014; g.strokeStyle = INK; g.stroke();
+    g.restore();
+    return hands;
   }
   // Only the head and hat, for windows and small places. y is the chin.
   function head(g, x, y, size, who, t = 0) {
@@ -314,5 +332,5 @@ const cast = (() => {
     HATS[hat][1](g, 0.6);
     return canvas;
   };
-  return { COLOURS: COLOURS.map(([label, value]) => ({ label, value })), HATS: HATS.map(([label]) => label), draw, head, name, open, portrait, hatIcon };
+  return { COLOURS: COLOURS.map(([label, value]) => ({ label, value })), HATS: HATS.map(([label]) => label), draw, host, head, name, open, portrait, hatIcon };
 })();

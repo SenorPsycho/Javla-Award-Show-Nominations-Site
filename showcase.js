@@ -122,16 +122,16 @@ const showcase = (() => {
       g.fill();
     }
   }
-  function seller(g, x, y, scale, swing, t, talking) {
+  function seller(g, host, x, y, scale, swing, t, talking) {
     g.save();
     g.translate(x, y);
     g.scale(scale, scale);
-    auctioneer(g, 0, swing, { t, talking });
+    auctioneer(g, 0, swing, { host, t, talking });
     g.restore();
   }
 
   // ---------- AUCTION ----------
-  function title({ canvas, people, clock, going }) {
+  function title({ canvas, people, host, clock, going }) {
     run(canvas, {
       clock, going, left: () => null,
       sounds: [[0.5, sound.gavel], [1.1, sound.fanfare]],
@@ -146,7 +146,7 @@ const showcase = (() => {
         neon(g, w / 2, y, Math.min(h * 0.2, w * 0.24), "AUCTION", t - 0.4);
         if (!upright) {
           const knock = t > 0.3 && t < 1.2 ? Math.abs(Math.sin((t - 0.3) * 7)) : 0.5 + 0.05 * Math.sin(t * 1.8);
-          seller(g, w / 2 + Math.min(w * 0.42, h * 0.78), h * 0.675, h * 0.0026, knock, t, false);
+          seller(g, host, w / 2 + Math.min(w * 0.42, h * 0.78), h * 0.675, h * 0.0026, knock, t, false);
         }
         crowd(g, w, h, t, people, 0);
       }
@@ -155,7 +155,7 @@ const showcase = (() => {
 
   // ---------- One award ----------
   // lot: { name, description, penalty, prop, number, of }
-  function present({ canvas, people, lot, clock, left, going }) {
+  function present({ canvas, people, host, lot, clock, left, going }) {
     const dust = Array.from({ length: 34 }, (_, i) => ({ a: (i * 2.399) % TURN, far: 0.4 + ((i * 7) % 10) / 12, spin: 3 + (i % 5) }));
     run(canvas, {
       clock, left, going,
@@ -221,7 +221,7 @@ const showcase = (() => {
         // The auctioneer knocks for silence, then talks it up
         const knock = t < 1.1 ? 0.3 + 0.7 * Math.abs(Math.sin(t * 7)) : 0.55 + 0.06 * Math.sin(t * 1.8) + 0.35 * clamp(1 - Math.abs(t - PULL) * 3);
         const su = unit * (upright ? 0.72 : 1);
-        seller(g, w * (upright ? 0.83 : 0.5) + (upright ? 0 : Math.min(w * 0.3, h * 0.52)), floor - 78 * su, su, knock, t, t > NAME && t < NAME + 3);
+        seller(g, host, w * (upright ? 0.83 : 0.5) + (upright ? 0 : Math.min(w * 0.3, h * 0.52)), floor - 78 * su, su, knock, t, t > NAME && t < NAME + 3);
 
         curtains(g, w, h, drape, smooth(clamp((t - OPEN) / 1.5)), t, h * 0.87);
         g.drawImage(top, 0, 0);
