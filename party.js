@@ -871,7 +871,7 @@ const party = (() => {
     $("lotNote").textContent = open ? (!amount ? "No bids yet. Who wants it?" : `Somebody in this room has it. Do I hear ${amount + RULES.raise}?`)
       : !amount ? "No takers. This one goes to nobody." : "Sold to somebody in this room. You'll see who at the award show.";
     $("purse").textContent = amHost() ? (open ? "You're the auctioneer. Who leads is a secret, even to you." : "") : mine ? (open ? `You're the highest bidder${forWhom}. Nobody else knows.` : `You got it${forWhom}. Keep a straight face.`)
-      : !open ? "" : target !== me() ? `A gift for ${target.name}. Debt doesn't count for gifts, so there's no punishment.`
+      : !open ? "" : target !== me() ? `For ${target.name}. You only pay your bid${debtOf(target) ? ", not their debt. They still get a punishment" : ""}.`
       : debtOf(me()) ? `You're in debt, but you can still bid up to ${have}. Win, and a punishment is waiting.`
       : own < have ? `You can bid up to ${have}, more than you have. Win an award in debt and you get a punishment.` : "Only you can see your money.";
     $("purse").classList.toggle("leading", !!mine);

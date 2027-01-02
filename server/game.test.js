@@ -384,7 +384,7 @@ test("debt doesn't hold anyone back in the auction, but winning in debt brings a
   host("nextAward");
   host("openEnvelope");
   assert.equal(won().id, s.ids[1]);
-  assert.equal(won().punishment, undefined, "a gift never brings a punishment");
+  assert.ok(won().punishment && won().debt === 200, "also when it was a present, which only cost the bid");
   host("nextAward");
   host("openEnvelope");
   const first = won().punishment;
