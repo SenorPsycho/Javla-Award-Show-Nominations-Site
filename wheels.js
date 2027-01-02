@@ -48,7 +48,7 @@ const wheels = (() => {
       g.font = `${mystery ? 30 : 17}px Anton, Impact, sans-serif`;
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.fillText(mystery ? "?" : (value > 0 ? "+" : "\u2212") + Math.abs(value), 0, 0);
+      g.fillText(mystery ? "?" : (value > 0 ? "+" : "\u2212") + (Math.abs(value) < 1000 ? Math.abs(value) : `${Math.abs(value) / 1000}K`), 0, 0);
       g.restore();
     });
     g.strokeStyle = "#1d0b2e";

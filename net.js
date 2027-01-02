@@ -110,10 +110,10 @@ const net = (() => {
         auction() {
           const { index, top } = game.award;
           const p = any(others);
-          if (p.power === "clear" && Game.debtOf(p)) return act(p, { do: "clearDebt", id: p.id });
-          if (top && top.owner !== p.id && p.power === "steal" && top.amount >= Game.debtOf(p) && Math.random() < 0.15) return act(p, { do: "steal" });
-          if (p.wants?.index !== index) p.wants = { index, most: Math.random() ** 1.4 * p.points }; // how badly they want this one
-          const amount = (top?.amount || 0) + any([50, 50, 100, 100, 250]);
+          if (p.power === "clear" && Game.debtOf(p) && Math.random() < 0.3) return act(p, { do: "clearDebt", id: p.id });
+          if (top && top.owner !== p.id && p.power === "steal" && Math.random() < 0.15) return act(p, { do: "steal" });
+          if (p.wants?.index !== index) p.wants = { index, most: Math.random() ** 1.4 * Game.bidLimit(p) }; // how badly they want this one
+          const amount = (top?.amount || 0) + any([1, 1, 2, 2, 5]) * Game.RULES.raise;
           if (Math.random() < 0.45 || top?.owner === p.id || amount > p.wants.most) return false;
           return act(p, { do: "bid", on: p.id, amount });
         },
@@ -123,6 +123,7 @@ const net = (() => {
           if (!speech?.ends || p === me || Date.now() < speech.ends - Game.TIMES.speech + 9000 || speech.said > 2) return false;
           const { pair, penalty, result } = game.categories[index];
           if (pair && !result.partner) return act(p, { do: "partner", id: any(game.players.filter((x) => x !== p)).id });
+          if (result.punishment && !speech.punished) return act(p, { do: "move", move: "punish" });
           if (penalty && !speech.mooed) return act(p, { do: "move", move: "moo" });
           if (speech.said === speech.moves) return act(p, { do: "move", move: any(["raise", "bow", "cry"]) });
           if (Math.random() < 0.75) return false; // a pause, so there is time to read

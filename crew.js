@@ -208,12 +208,12 @@ const crew = (() => {
     if (show.key !== key) Object.assign(show, { key, at: walk ? now : now - 60, said: speech?.said || 0, saidAt: -99, moves: speech?.moves || 0, movedAt: -99, partner, partnerAt: now - 60 });
     if (partner !== show.partner) Object.assign(show, { partner, partnerAt: now });
     if (speech && speech.said !== show.said) Object.assign(show, { said: speech.said, saidAt: now });
-    if (speech && speech.moves !== show.moves) Object.assign(show, { moves: speech.moves, movedAt: now }), speech.move === "moo" && sound.moo();
+    if (speech && speech.moves !== show.moves) Object.assign(show, { moves: speech.moves, movedAt: now }), speech.move === "moo" ? sound.moo() : speech.move === "punish" && sound.crowd(3);
   }
   // get: { players, host, winner (or null), out (the envelope is open and the name is up), prop, speech }
   function ceremony(get) {
     loop("ceremony", () => scene === "stage" && !!get(), (g, w, h, t) => {
-      const { players, host, winner, partner, out, prop, speech } = get();
+      const { players, host, winner, partner, out, prop, speech, punishment } = get();
       const now = seconds(), small = w < 600;
       const ground = h * 0.86, size = h * 0.6;
       const micX = small ? w * 0.3 : w * 0.42, standX = small ? w * 0.63 : w * 0.6, hostX = small ? w * 0.86 : w * 0.72;
@@ -291,6 +291,12 @@ const crew = (() => {
         const k = Math.sin(clamp(moved / 2.4) * Math.PI) ** 0.5;
         const perform = (pose) => {
           if (move === "moo") Object.assign(pose, { talk: true, l: [-0.13, 0.03], bob: Math.abs(Math.sin(t * 7)) * 0.04 }); // a hand as a horn; the other holds the trophy
+          if (move === "punish") {
+            const hop = Math.abs(Math.sin(t * 8)) * k, act = punishment?.act;
+            if (act === "down") Object.assign(pose, { talk: true, lean: 0.5 * k, bob: -0.07 * hop });
+            else if (act === "beg") Object.assign(pose, { talk: true, sad: true, l: [0.1, 0.16], r: [0.16, 0.16], bob: -0.06 * k });
+            else Object.assign(pose, { talk: true, l: [-0.13, 0.03], bob: 0.05 * hop });
+          }
           if (move === "raise") Object.assign(pose, { r: [0.28, 0.3 - 0.46 * k], l: [-0.27, 0.3 - 0.42 * k], bob: Math.abs(Math.sin(t * 9)) * 0.05 * k });
           if (move === "bow") Object.assign(pose, { lean: 0.75 * k, l: [-0.05, 0.42] });
           if (move === "cry") Object.assign(pose, { sad: true, l: [-0.08, 0.1] });
@@ -343,7 +349,7 @@ const crew = (() => {
       });
       const bubble = $("bubble");
       const said = speech?.line && (speech.by === winner?.id ? speech.line : `${partner?.name}: ${speech.line}`);
-      const line = speaking && (speech?.move === "moo" && now - show.movedAt < 2.6 ? "Moooooo!" : said);
+      const line = speaking && (speech?.move === "moo" && now - show.movedAt < 2.6 ? "Moooooo!" : speech?.move === "punish" && now - show.movedAt < 4 ? punishment?.says : said);
       bubble.hidden = !line;
       if (line) {
         if (bubble.textContent !== line) bubble.textContent = line;

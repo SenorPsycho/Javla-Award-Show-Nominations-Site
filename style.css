@@ -183,6 +183,8 @@ main { flex: 1; display: grid; padding: clamp(1rem, 3vh, 2.5rem) 1rem; }
 .chips { display: flex; gap: .6rem; }
 .chip { width: 54px; height: 54px; border: 5px dashed #fff0dc; border-radius: 50%; background: #7a2bb0; color: #fff; font: 400 1.15rem/1 var(--display); }
 .chip[aria-pressed="true"] { background: var(--sun); color: var(--night); border-color: var(--night); box-shadow: 0 0 0 3px var(--sun); }
+.chip.long { font-size: 1rem; }
+#raceChips .chip.long { font-size: .9rem; }
 .chip:disabled { opacity: .5; }
 
 /* ---------- Horse racing ---------- */
@@ -385,6 +387,7 @@ main { flex: 1; display: grid; padding: clamp(1rem, 3vh, 2.5rem) 1rem; }
 .announce.thief canvas { border-radius: 4px; background: radial-gradient(#ff8fb8, #7a2bb0 75%); }
 .announce b { display: block; font: 400 clamp(2.2rem, 6vw, 4.6rem)/1.1 var(--display); text-transform: uppercase; color: var(--sun); }
 .announce p { max-width: 24ch; margin: .2rem 0 0; font-size: clamp(1.1rem, 2.2vw, 1.6rem); line-height: 1.2; color: #fff0dc; }
+.announce p.rolling { opacity: .7; }
 @keyframes announce { from { opacity: 0; transform: translateX(-6%); } }
 .toast { position: fixed; left: 50%; bottom: 1.4rem; z-index: 5; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 2rem); margin: 0; padding: .7rem 1.2rem; border-radius: 4px; background: var(--cream); color: var(--night); font-weight: 700; text-align: center; box-shadow: 0 4px 24px #0009; }
 

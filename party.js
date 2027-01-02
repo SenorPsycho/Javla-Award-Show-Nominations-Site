@@ -1,6 +1,6 @@
 // The multiplayer show: joining a lobby, then drawing whatever the game says is happening.
 const party = (() => {
-  const { RULES, debtOf, spendable, sum } = JavlaGame;
+  const { RULES, debtOf, spendable, bidLimit, sum } = JavlaGame;
   const SEAT = "javla-seat";
   let link = null, state = null, waiting = null, early = 0;
   let chip = RULES.chips[1];
@@ -219,26 +219,21 @@ const party = (() => {
 
   // ---------- Points and power-ups ----------
   // Someone used their surprise: it goes up over the middle of everyone's screen for a few seconds
-  let notice = 0;
   function broadcast({ power, by, on }) {
-    const SHOWN = 5.2, id = ++notice, from = performance.now(), canvas = $("announcePic");
-    const user = player(by), target = player(on), thief = power === "steal";
-    $("announceTitle").textContent = thief ? "Stolen!" : "Debt wiped!";
-    $("announceText").textContent = thief ? "Somebody used their surprise and stole the top bid."
-      : !user || !target ? "Somebody used their surprise and cleared a debt."
-      : user === target ? `${user.name} used their surprise and cleared their own debt.` : `${user.name} used their surprise and cleared ${target.name}'s debt.`;
-    $("announce").classList.toggle("thief", thief);
-    show("announce", false);
-    void $("announce").offsetWidth; // so that a second one right after also slides in
-    show("announce", true);
-    (function frame() {
-      const t = (performance.now() - from) / 1000;
-      if (id !== notice) return;
-      if (t > SHOWN || !state) return show("announce", false);
-      $("announce").classList.toggle("leaving", t > SHOWN - 0.5);
-      const { g, w, h } = cast.open(canvas), tall = Math.min(h * 0.76, w * (thief || user === target ? 1.05 : 0.85));
-      if (thief) { // nobody gets to know who: only a shadow, off with the bid
-        const k = Math.min(1, t / 1.1), x = w * (0.2 + 0.3 * (1 - (1 - k) ** 3));
+    const user = player(by), target = player(on), thief = power === "steal", alone = user === target || !target;
+    banner({
+      title: thief ? "Stolen!" : "Debt wiped!", kind: thief ? "thief" : "",
+      text: thief ? "Somebody used their surprise and stole the top bid."
+        : !user || !target ? "Somebody used their surprise and cleared a debt."
+        : alone ? `${user.name} used their surprise and cleared their own debt.` : `${user.name} used their surprise and cleared ${target.name}'s debt.`,
+      paint(g, w, h, t) {
+        const tall = Math.min(h * 0.76, w * (thief || alone ? 1.05 : 0.85));
+        if (!thief) {
+          for (const [i, p] of (alone ? [user] : [user, target]).entries()) if (p) cast.draw(g, w * (alone ? 0.5 : 0.3 + i * 0.4), h * 0.98, tall, p, { cheer: Math.min(1, Math.max(0, (t - 0.5 - i * 0.25) * 3)) * (0.85 + 0.15 * Math.sin(t * 5 + i)), bob: 0.03 * Math.abs(Math.sin(t * 4 + i)) }, t + i);
+          return;
+        }
+        // nobody gets to know who: only a shadow, off with the bid
+        const x = w * (0.2 + 0.3 * (1 - (1 - Math.min(1, t / 1.1)) ** 3));
         const hands = cast.draw(g, x, h * 0.98, tall, { colour: 0, hat: 0 }, { bob: 0.03 * Math.abs(Math.sin(t * 5)), r: [0.3, 0.12], l: [-0.2, 0.5] }, t);
         g.globalCompositeOperation = "source-atop";
         g.fillStyle = "#12061b";
@@ -250,10 +245,28 @@ const party = (() => {
         g.fillStyle = "#ffcb72";
         g.fillText("?", x, h * 0.98 - tall * 0.34);
         bidCard(g, hands.r[0], hands.r[1] - tall * 0.1, tall * 0.3, "BID");
-      } else {
-        const people = user === target || !target ? [user] : [user, target];
-        people.forEach((p, i) => p && cast.draw(g, w * (people.length > 1 ? 0.3 + i * 0.4 : 0.5), h * 0.98, tall, p, { cheer: Math.min(1, Math.max(0, (t - 0.5 - i * 0.25) * 3)) * (0.85 + 0.15 * Math.sin(t * 5 + i)), bob: 0.03 * Math.abs(Math.sin(t * 4 + i)) }, t + i));
       }
+    });
+  }
+  // A banner over the middle of the screen for a few seconds. paint draws its picture, tick may change its words
+  let notice = 0;
+  function banner({ title, text = "", kind = "", shown = 5.2, paint, tick }) {
+    const id = ++notice, from = performance.now(), box = $("announce"), words = $("announceText"), phase = state.phase, index = state.award?.index;
+    $("announceTitle").textContent = title;
+    words.textContent = text;
+    words.className = "";
+    box.className = `announce ${kind}`;
+    show("announce", false);
+    void box.offsetWidth; // so that a second one right after also slides in
+    show("announce", true);
+    (function frame() {
+      const t = (performance.now() - from) / 1000;
+      if (id !== notice) return;
+      if (t > shown || !state || (tick && (state.phase !== phase || state.award?.index !== index))) return show("announce", false);
+      box.classList.toggle("leaving", t > shown - 0.5);
+      tick?.(t, words);
+      const { g, w, h } = cast.open($("announcePic"));
+      paint(g, w, h, t);
       requestAnimationFrame(frame);
     })();
   }
@@ -625,7 +638,7 @@ const party = (() => {
     $("cloth").append(b);
   }
   for (const value of RULES.chips) {
-    const b = el("button", value, "chip");
+    const b = el("button", value, value < 1000 ? "chip" : "chip long");
     b.type = "button";
     b.onclick = () => { chip = value; roulette(state); };
     $("chips").append(b);
@@ -729,7 +742,7 @@ const party = (() => {
     return { b, odds, stake, pins, name };
   });
   for (const value of RULES.chips) {
-    const b = el("button", `+${value}`, "chip");
+    const b = el("button", `+${value}`, value < 1000 ? "chip" : "chip long");
     b.type = "button";
     b.setAttribute("aria-label", `Bet ${value} more`);
     b.onclick = () => { send("back", { horse: state.race.bets[state.you].horse, amount: value }); sound.chip(); };
@@ -772,6 +785,7 @@ const party = (() => {
     $("raceNote").textContent = run?.landed ? `${runners[run.order[0]].name} won. ${won === undefined ? "You sat this one out." : won > 0 ? `You won ${won}.` : `You lost ${-won}.`}`
       : run ? "And they're off!"
       : isLocked ? `${stake ? `${stake} on ${on}. ` : "You're sitting this one out. "}Waiting for ${left.length === 1 ? left[0].name : `${left.length} people`}.`
+      : limit < RULES.chips[0] ? "You're too deep in debt to bet. Enjoy the race."
       : !mine ? "Pick a horse."
       : !stake ? `Now put chips on ${on}. You can bet up to ${limit}.`
       : `If ${on} wins, you get ${stake * odds[mine.horse]}.${stake > spendable(me()) ? ` Lose and you'll be ${debtOf(me()) ? "deeper " : ""}in debt.` : ""}`;
@@ -812,8 +826,7 @@ const party = (() => {
     const { name, description, prop, penalty } = state.categories[index];
     const open = state.phase === "auction", presenting = state.phase === "present";
     const same = before?.award?.index === index;
-    const have = spendable(me()) + paying; // what is in the top bid can go into a higher one
-    const debt = debtOf(me());
+    const have = bidLimit(me(), paying), own = Math.max(0, me().points + paying); // the most you can bid, and how much of it is yours
     $("lotCount").textContent = `Lot ${index + 1} of ${state.categories.length}`;
     $("lotName").textContent = name;
     $("lotDesc").textContent = description;
@@ -821,7 +834,7 @@ const party = (() => {
     $("lotPenalty").textContent = `Penalty: whoever wins this has to ${penalty} at the award show.`;
 
     const people = [me(), ...state.players.filter((p) => p !== me())];
-    const options = people.map((p) => `${p.id === state.you ? "myself" : p.name}${debtOf(p) ? ` (owes ${debtOf(p)})` : ""}`);
+    const options = people.map((p) => `${p.id === state.you ? "myself" : p.name}${debtOf(p) ? " (in debt)" : ""}`);
     if ($("bidFor").dataset.options !== options.join("\n")) {
       const chosen = $("bidFor").value;
       $("bidFor").replaceChildren(...people.map((p, i) => { const o = el("option", options[i]); o.value = p.id; return o; }));
@@ -836,7 +849,7 @@ const party = (() => {
       b.dataset.amount = total;
       b.firstChild.textContent = total;
       b.setAttribute("aria-label", `Bid ${total}`);
-      b.disabled = !open || leading || total > have || total < amount + RULES.raise || total < debtOf(target);
+      b.disabled = !open || leading || total > have || total < amount + RULES.raise;
     }
     const canBid = have >= RULES.raise; // stays in place between lots, so nothing jumps
     show("raises", canBid);
@@ -848,15 +861,15 @@ const party = (() => {
     $("lotNote").textContent = open ? (!amount ? "No bids yet. Who wants it?" : `Somebody in this room has it. Do I hear ${amount + RULES.raise}?`)
       : !amount ? "No takers. This one goes to nobody." : "Sold to somebody in this room. You'll see who at the award show.";
     $("purse").textContent = mine ? (open ? `You're the highest bidder${forWhom}. Nobody else knows.` : `You got it${forWhom}. Keep a straight face.`)
-      : !open ? "" : debt ? "You're in debt, so you can't bid. Someone else can win it for you."
-      : have < RULES.raise ? "You have nothing left to bid."
-      : debtOf(target) ? `${target.name} owes ${debtOf(target)}, so the bid has to cover that too.` : `You have ${have}. Only you can see this.`;
+      : !open ? "" : target !== me() && debtOf(target) ? `${target.name} is in debt. Win this for them and they get a punishment.`
+      : debtOf(me()) ? `You're in debt, but you can still bid up to ${have}. Win, and a punishment is waiting.`
+      : own < have ? `You have ${own}, but you can bid up to ${have}. Win an award in debt and you get a punishment.` : `You have ${have}. Only you can see this.`;
     $("purse").classList.toggle("leading", !!mine);
 
     const { power } = state;
     show("powerBtn", power);
     $("powerBtn").textContent = power === "steal" ? "Steal the top bid" : "Clear someone's debt";
-    $("powerBtn").disabled = power === "steal" ? !amount || !!mine || amount < debt : !state.players.some(debtOf);
+    $("powerBtn").disabled = power === "steal" ? !amount || !!mine : !state.players.some(debtOf);
     show("closeAuctionBtn", open && hosting());
 
     $("auction").classList.toggle("presenting", presenting);
@@ -960,7 +973,7 @@ const party = (() => {
     loadClip();
     const mate = result?.partner?.id;
     crew.ceremony(() => state?.phase === "reveal" && {
-      players: state.players, host: player(state.host), speech: state.award.speech, prop: state.categories[state.award.index].prop,
+      players: state.players, host: player(state.host), speech: state.award.speech, prop: state.categories[state.award.index].prop, punishment: state.categories[state.award.index].result?.punishment,
       out: state.award.opened && !busy, winner: player(state.categories[state.award.index].result.id) || null,
       partner: player(state.categories[state.award.index].result.partner?.id) || null
     });
@@ -983,9 +996,12 @@ const party = (() => {
       $("passed").textContent = result.winner ? "Mission passed" : "Mission failed";
       show("passed", true);
       const lines = [!result.winner ? "Nobody made a bid." : result.stolen ? `Stolen! Somebody else paid the ${result.bid}.` : result.gift ? `A secret friend paid ${result.bid} for it.` : `Earned for ${result.bid}.`];
-      if (result.debt) lines.push(`That also cleared a debt of ${result.debt}.`);
+      if (result.punishment) lines.push(`${result.winner} is ${result.debt} in debt. That means a punishment.`);
       $("verdict").replaceChildren(...lines.map((l) => el("li", l)));
       crew.stage(key, arriving, speech, mate);
+      if (!result.punishment) return;
+      if (!arriving) sentenced = key;
+      else setTimeout(() => { if (state?.phase === "reveal" && state.award.index === index) sentence(key, result); }, 3400); // once they have their trophy
     };
     if (left <= 0) { finish(false); return speechBar(); }
     $("verdict").replaceChildren();
@@ -999,6 +1015,32 @@ const party = (() => {
       speechBar();
     }, left);
   }
+  // The winner is in debt: the punishments fly past, and one of them stays
+  let sentenced = "";
+  function sentence(key, { id, winner, debt, punishment }) {
+    const all = JAVLA_PUNISHMENTS.map((p) => p.do).filter((x) => x !== punishment.do), ROLL = 3.4, FLIPS = 17, start = Math.floor(debt + winner.length) % all.length;
+    let shown = -1;
+    banner({
+      title: "In debt!", shown: ROLL + 5, kind: "thief",
+      tick(t, text) {
+        const at = Math.min(FLIPS, Math.floor(FLIPS * (1 - (1 - Math.min(1, t / ROLL)) ** 2.2) + 0.02)); // slower and slower
+        if (at === shown) return;
+        shown = at;
+        text.textContent = `${winner} has to ${at === FLIPS ? punishment.do : all[(start + at) % all.length]}${at === FLIPS ? "!" : "\u2026"}`;
+        text.classList.toggle("rolling", at !== FLIPS);
+        if (at !== FLIPS) return sound.tick();
+        sound.gavel();
+        sentenced = key;
+        speechBar();
+      },
+      paint(g, w, h, t) {
+        const p = player(id), tall = Math.min(h * 0.8, w * 1.05), x = w * 0.45;
+        if (!p) return;
+        const hands = cast.draw(g, x, h * 0.98, tall, p, { sad: true, l: [-0.08, 0.1], r: [0.3, 0.2 + 0.015 * Math.sin(t * 3)], bob: 0.01 * Math.sin(t * 2) }, t);
+        bidCard(g, hands.r[0], hands.r[1] - tall * 0.08, tall * 0.34, `\u2212${debt}`);
+      }
+    });
+  }
   // The winner has the stage: a line to type, a few moves, and a clock everyone can see
   function speechBar() {
     const { speech, index } = state?.award || {};
@@ -1009,6 +1051,8 @@ const party = (() => {
     show("speechForm", mine);
     if (!winner) return;
     show("mooBtn", penalty);
+    const { punishment } = result, told = punishment && sentenced === `${state.since} ${index} true`;
+    show("punishBtn", told && winner.id === state.you);
     const picking = mine && pair && !result.partner && winner.id === state.you;
     show("partnerField", picking);
     if (picking) {
@@ -1022,6 +1066,7 @@ const party = (() => {
     const both = result.partner ? `${winner.name} and ${result.partner.name}` : winner.name;
     const owes = penalty && !speech.mooed && left;
     const text = owes ? `Penalty time: ${mine ? "you have" : `${winner.name} has`} to ${penalty}. ${left}s`
+      : told && !speech.punished && left ? `Punishment for the debt: ${mine && winner.id === state.you ? "you have" : `${winner.name} has`} to ${winner.id === state.you ? punishment.do.replace(/\btheir own\b|\btheir\b/g, "your").replace("they bet", "you bet") : punishment.do}. ${left}s`
       : !left ? `Give it up for ${mine || winner.id === state.you ? "yourself" : both}.` : mine ? `The stage is yours for ${left}s.` : `${both} ${result.partner ? "have" : "has"} the stage. ${left}s`;
     if ($("speechNote").textContent !== text) $("speechNote").textContent = text;
   }

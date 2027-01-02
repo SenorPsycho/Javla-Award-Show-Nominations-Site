@@ -6,22 +6,22 @@ globalThis.JavlaGame = (() => {
   const RULES = {
     minPlayers: 2,
     maxPlayers: 15,
-    startPoints: 1000,
+    startPoints: 10000,
     // "?" is a mystery slice. Each game hides one power-up behind each of the two.
-    wheel: [500, -250, 1000, "?", 250, -500, 750, -100, "?", 1500, -250, 100],
+    wheel: [5000, -2500, 10000, "?", 2500, -5000, 7500, -1000, "?", 15000, -2500, 1000],
     rounds: 3,
     races: 1,
-    raceMin: 500, // everyone may bet this much on a race, however deep in debt; more needs the points
     odds: [2, 3, 5, 8, 12, 16], // one for each horse, dealt out again before every race. A horse at 5 pays 5 to 1
-    maxDebt: 1000, // how far below zero a roulette bet may take you
-    chips: [50, 100, 250, 500],
-    raise: 50, // the least a bid must add to the one before
+    maxDebt: 10000, // how far below zero a bet at the roulette table or the races may take you
+    chips: [500, 1000, 2500, 5000],
+    bidMin: 5000, // everyone may bid this much on an award, however deep in debt; more needs the points
+    raise: 500, // the least a bid must add to the one before
     looks: 15 // how many colours, and how many hats, there are to pick from (see characters.js)
   };
   const TIMES = { countdown: 3650, welcome: 15500, wheelSpin: 6500, wheelRest: 3500, lift: 16500, tableIn: 6200, chase: 19000, paddockIn: 6200, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, raceRun: 45000, raceRest: 7500, twist: 20000, present: 7500, gala: 17500, envelope: 8600, auction: 25000, lastCall: 8000, sold: 6500, limo: 11600, speech: 75000, momentIntro: 10500 };
   const VERSION = 10; // raise this when a change makes a show that is already running unreadable
   const POWERS = ["clear", "steal"];
-  const MOVES = ["raise", "bow", "cry", "moo"]; // what a winner can do on stage
+  const MOVES = ["raise", "bow", "cry", "moo", "punish"]; // what a winner can do on stage
   const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
   // What each bet covers and what it pays on top of the stake
   const SPOTS = {
@@ -63,7 +63,9 @@ globalThis.JavlaGame = (() => {
   const text = (value, max) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
   const debtOf = (p) => Math.max(0, -p.points);
   const spendable = (p) => Math.max(0, p.points);
-  const raceLimit = (p) => Math.max(RULES.raceMin, p.points);
+  // What is in your own top bid can go into a higher one
+  const bidLimit = (p, paying = 0) => Math.max(RULES.bidMin, p.points + paying);
+  const raceLimit = (p) => Math.max(0, p.points + RULES.maxDebt);
   const find = (game, id) => game.players.find((p) => p.id === id);
   const everyoneLocked = (game, locked) => {
     const here = game.players.filter((p) => p.online);
@@ -244,6 +246,7 @@ globalThis.JavlaGame = (() => {
   function openLot(game, index, now) {
     Object.assign(game, { phase: "present", ready: false, since: now });
     // top: the highest bid. owner placed (or stole) it, payer put up the points, on gets the award.
+    // paid is what the payer gets back if somebody goes higher.
     game.award = { index, top: null, count: 0 };
     game.timer = { at: now + TIMES.present, next: "hold" };
   }
@@ -258,13 +261,12 @@ globalThis.JavlaGame = (() => {
   function settle(game, now) {
     const { index, top } = game.award;
     const winner = top && find(game, top.on);
-    const debt = winner ? debtOf(winner) : 0;
-    if (winner) winner.points += debt;
-    game.categories[index].result = { winner: winner?.name || null, id: winner?.id || null, bid: winner ? top.amount : 0, debt, stolen: !!top?.stolen, gift: !!top && !top.stolen && top.payer !== top.on };
+    game.categories[index].result = { winner: winner?.name || null, id: winner?.id || null, bid: winner ? top.amount : 0, stolen: !!top?.stolen, gift: !!top && !top.stolen && top.payer !== top.on };
     if (index + 1 < game.categories.length) return openLot(game, index + 1, now);
     hold(game);
   }
-  const refund = (game) => { const { top } = game.award; if (top) find(game, top.payer).points += top.amount; };
+  const paidOf = (top) => top.paid ?? top.amount;
+  const refund = (game) => { const { top } = game.award; if (top) find(game, top.payer).points += paidOf(top); };
   // The award show: the winners come out one at a time, when the host opens each envelope.
   function openShow(game, now) { // welcome to the award show; then it waits for the host
     Object.assign(game, { phase: "gala", since: now, ready: false, award: null, timer: { at: now + TIMES.gala, next: "hold" } });
@@ -275,6 +277,12 @@ globalThis.JavlaGame = (() => {
     if (index >= game.categories.length) { game.phase = "finale"; return; }
     game.phase = "reveal";
     game.award = { index, opened: false, at: now, openedAt: null }; // at: when the host holds up this envelope
+  }
+  // Winning in debt costs something else: a random punishment, a new one every time
+  function punish(game, winner, result) {
+    const all = globalThis.JAVLA_PUNISHMENTS || [], used = game.categories.map((c) => c.result?.punishment?.do);
+    const fresh = all.filter((p) => !used.includes(p.do)), from = fresh.length ? fresh : all;
+    if (from.length) Object.assign(result, { debt: debtOf(winner), punishment: from[random(from.length)] });
   }
   // Whoever won has the stage for a while, unless they or the host cut it short.
   function endSpeech(game) {
@@ -427,12 +435,10 @@ globalThis.JavlaGame = (() => {
       const { top } = award;
       need(!(top?.owner === me.id && top.on === on), "You're already the highest bidder.");
       need(amount >= (top?.amount || 0) + RULES.raise, top ? `Too slow. It's at ${top.amount} now.` : `Bids start at ${RULES.raise}.`);
-      need(amount <= me.points + (top?.payer === me.id ? top.amount : 0), "You don't have that many points.");
-      const debt = Math.max(debtOf(target), -shown(target));
-      need(amount >= debt, `That has to cover ${target === me ? "your" : "their"} debt of ${debt} too.`);
+      need(amount <= bidLimit(me, top?.payer === me.id ? paidOf(top) : 0), "You don't have that many points.");
       refund(game);
       me.points -= amount;
-      award.top = { owner: me.id, payer: me.id, on, amount };
+      award.top = { owner: me.id, payer: me.id, on, amount, paid: amount };
       award.count++;
       game.timer.at = Math.max(game.timer.at, now + TIMES.lastCall);
     },
@@ -444,7 +450,10 @@ globalThis.JavlaGame = (() => {
       need(me.power === "clear", "You don't have that power-up.");
       need(["present", "auction"].includes(game.phase) || (game.phase === "sold" && !game.ready), "You can't use that right now.");
       const target = find(game, id);
-      need(target && (debtOf(target) || shown(target) < 0), "They aren't in debt.");
+      // A debt that only came up during the auction would give a bidder away, so only they can clear it
+      need(target && (shown(target) < 0 || (target === me && debtOf(me))), "They aren't in debt.");
+      const { top } = game.award;
+      if (top?.payer === target.id) top.paid = Math.max(0, paidOf(top) - debtOf(target)); // that part of the bid was on the bank
       target.points = Math.max(0, target.points);
       target.shown = Math.max(0, shown(target));
       me.power = null;
@@ -456,7 +465,6 @@ globalThis.JavlaGame = (() => {
       const { top } = game.award;
       need(top, "There's no bid to steal yet.");
       need(top.owner !== me.id, "That bid is already yours.");
-      need(top.amount >= debtOf(me), `That bid doesn't cover your debt of ${debtOf(me)}.`);
       Object.assign(top, { owner: me.id, on: me.id, stolen: true }); // whoever paid for it still does
       game.award.count++;
       if (game.phase === "auction") game.timer.at = Math.max(game.timer.at, now + TIMES.lastCall); // time to answer it
@@ -467,8 +475,10 @@ globalThis.JavlaGame = (() => {
     openEnvelope(game, me, _, now) {
       need(game.phase === "reveal" && !game.award.opened, "That envelope is already open.");
       Object.assign(game.award, { opened: true, openedAt: now });
-      if (!game.categories[game.award.index].result.id) return;
-      game.award.speech = { ends: now + TIMES.envelope + TIMES.speech, line: "", said: 0, by: null, move: null, moves: 0, mover: null, mooed: false };
+      const { result } = game.categories[game.award.index], winner = find(game, result.id);
+      if (!result.id) return;
+      if (winner && debtOf(winner)) punish(game, winner, result);
+      game.award.speech = { ends: now + TIMES.envelope + TIMES.speech, line: "", said: 0, by: null, move: null, moves: 0, mover: null, mooed: false, punished: false };
       game.timer = { at: now + TIMES.envelope + TIMES.speech, next: "endSpeech" };
     },
     say(game, me, { line }) {
@@ -479,9 +489,10 @@ globalThis.JavlaGame = (() => {
     },
     move(game, me, { move }) {
       needStage(game, me);
-      const { speech, index } = game.award;
+      const { speech, index } = game.award, { result } = game.categories[index];
+      need(move !== "punish" || (result.punishment && result.id === me.id), "That isn't a move.");
       need(MOVES.includes(move) && (move !== "moo" || game.categories[index].penalty), "That isn't a move.");
-      Object.assign(speech, { move, mover: me.id, moves: speech.moves + 1, mooed: speech.mooed || move === "moo" });
+      Object.assign(speech, { move, mover: me.id, moves: speech.moves + 1, mooed: speech.mooed || move === "moo", punished: speech.punished || move === "punish" });
     },
     partner(game, me, { id }) {
       needStage(game, me);
@@ -563,10 +574,10 @@ globalThis.JavlaGame = (() => {
       award: phase === "reveal" ? award : ["present", "auction", "sold"].includes(phase) ? {
         index: award.index, amount: award.top?.amount || 0, count: award.count, ends: phase === "auction" ? game.timer.at : null,
         mine: award.top?.owner === id ? award.top.on : null, // only the highest bidder knows that they are
-        paying: award.top?.payer === id ? award.top.amount : 0
+        paying: award.top?.payer === id ? paidOf(award.top) : 0
       } : null
     };
   }
 
-  return { VERSION, RULES, TIMES, RED, SPOTS, runRace, raceLimit, Refused, create, freshAwards, dressUp, join, setOnline, act, tick, view, debtOf, spendable, sum };
+  return { VERSION, RULES, TIMES, RED, SPOTS, runRace, raceLimit, bidLimit, Refused, create, freshAwards, dressUp, join, setOnline, act, tick, view, debtOf, spendable, sum };
 })();
