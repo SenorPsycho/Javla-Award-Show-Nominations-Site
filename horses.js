@@ -2,15 +2,14 @@
 // top of the jockey's cap, and everything faces right.
 const horses = (() => {
   const TURN = Math.PI * 2, INK = "#12061b";
-  // Dal bhat power, where's the money, I'll win tomorrow, tipsy horse, not a horse but a cow (the
-  // patched one), and the power cut
+  // Brave, cloud, king, spring, storm and lightning
   const FIELD = [
-    { name: "Dal Bhat Power", coat: "#8a4b2a", mane: "#2a1410", silk: "#e5383b", silk2: "#fff0dc" },
-    { name: "Paisa Khoi", coat: "#d9d2dc", mane: "#8f879e", silk: "#4a6cf0", silk2: "#ffcb72" },
-    { name: "Bholi Jitchhu", coat: "#4a2c22", mane: "#1a0e0c", silk: "#ffcb72", silk2: "#7a2bb0" },
-    { name: "Jhyap Ghoda", coat: "#c98a4b", mane: "#fff0dc", silk: "#43a866", silk2: "#ffffff" },
-    { name: "Ghoda Hoina Gai", coat: "#f0e4d4", mane: "#5a3a24", silk: "#ff6fae", silk2: "#1d0b2e", patches: "#9a5a34" },
-    { name: "Load Shedding", coat: "#3a3344", mane: "#14101c", silk: "#ff8a3d", silk2: "#12061b" }
+    { name: "Bahadur", coat: "#8a4b2a", mane: "#2a1410", silk: "#e5383b", silk2: "#fff0dc" },
+    { name: "Badal", coat: "#d9d2dc", mane: "#8f879e", silk: "#4a6cf0", silk2: "#ffcb72" },
+    { name: "Raja", coat: "#4a2c22", mane: "#1a0e0c", silk: "#ffcb72", silk2: "#7a2bb0" },
+    { name: "Basanti", coat: "#c98a4b", mane: "#fff0dc", silk: "#43a866", silk2: "#ffffff" },
+    { name: "Toofan", coat: "#f0e4d4", mane: "#5a3a24", silk: "#ff6fae", silk2: "#1d0b2e", patches: "#9a5a34" },
+    { name: "Bijuli", coat: "#3a3344", mane: "#14101c", silk: "#ff8a3d", silk2: "#12061b" }
   ];
   const shade = (hex, k) => `rgb(${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k)).join()})`;
 

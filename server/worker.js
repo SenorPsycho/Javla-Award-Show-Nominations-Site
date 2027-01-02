@@ -10,7 +10,9 @@ const EMPTY = 10 * 60 * 1000; // how long an empty lobby keeps its show
 
 export default {
   async fetch(request, env) {
-    if (new URL(request.url).pathname !== "/api/lobby") return new Response("Not found", { status: 404 });
+    const { pathname } = new URL(request.url);
+    if (pathname === "/api/build") return new Response(env.RELEASE.id, { headers: { "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" } });
+    if (pathname !== "/api/lobby") return new Response("Not found", { status: 404 });
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
     return env.LOBBY.getByName("everyone").fetch(request);
   }
@@ -47,6 +49,12 @@ export class Lobby extends DurableObject {
     let message;
     try { message = JSON.parse(raw); } catch { return; }
     const now = Date.now();
+    // Everyone has to run the same show, so a page from before the last update gets the new one first.
+    // The oldest pages can't do that by themselves and get asked to.
+    if (message?.do === "join" && message.build !== null && message.build !== this.env.RELEASE.id) {
+      ws.send(JSON.stringify(message.build ? { stale: this.env.RELEASE.id } : { gone: "The show was updated. Refresh the page (F5) to get back in." }));
+      return ws.close(4005, "Old page");
+    }
     if (message?.do === "join" && message.back && !this.game?.players.some((p) => p.token === message.token)) {
       ws.send(JSON.stringify({ gone: "" })); // a returning visitor whose show is over
       return ws.close(4004, "No seat");

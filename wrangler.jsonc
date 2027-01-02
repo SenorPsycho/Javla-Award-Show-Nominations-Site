@@ -5,6 +5,7 @@
   "compatibility_date": "2026-12-01",
   // The site itself is served from here too. .assetsignore keeps the server files out.
   "assets": { "directory": "./", "run_worker_first": ["/api/*"] },
+  "version_metadata": { "binding": "RELEASE" }, // tells pages from before an update apart
   "durable_objects": { "bindings": [{ "name": "LOBBY", "class_name": "Lobby" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Lobby"] }]
 }

@@ -26,6 +26,7 @@ const party = (() => {
 
   // ---------- Getting in ----------
   const seat = () => { try { return JSON.parse(localStorage.getItem(SEAT)) || {}; } catch { return {}; } };
+  const REJOIN = "javla-rejoin";
   const keepSeat = (value) => { try { localStorage.setItem(SEAT, JSON.stringify(value)); } catch { /* they will just join as new */ } };
 
   // Pick a colour and a hat, with your character trying them on
@@ -98,6 +99,11 @@ const party = (() => {
       if (!state) { link.leave(); link = null; openForm(); }
     },
     gone: leave,
+    renewing(name, joining) { // the page is about to load again, and goes straight back in
+      toast("The show was updated. Getting the new version\u2026");
+      keepSeat({ ...seat(), name, look: lookOf(joinLook.look) });
+      if (joining) try { sessionStorage.setItem(REJOIN, "1"); } catch { /* then they press Join again */ }
+    },
     down() { if (state) toast("Connection lost. Reconnecting\u2026"); }
   };
   function enter(name, back) {
@@ -1053,6 +1059,9 @@ const party = (() => {
   // Someone who was already in goes straight back to their seat.
   header();
   if (location.hash) history.replaceState(null, "", location.pathname + location.search);
-  if (seat().token) enter(seat().name, true);
+  let rejoin = false;
+  try { rejoin = !!sessionStorage.getItem(REJOIN); sessionStorage.removeItem(REJOIN); } catch { /* not this time */ }
+  if (seat().token) enter(seat().name, !rejoin);
+  else if (rejoin && seat().name) enter(seat().name);
   return { catchUp };
 })();
