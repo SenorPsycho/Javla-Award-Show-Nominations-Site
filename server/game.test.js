@@ -204,7 +204,7 @@ test("roulette runs its rounds, pays correctly and allows debt up to the limit",
   refused(() => Game.act(s.game, s.ids[1], { do: "onward" }, s.now), /Only the host/);
   Game.act(s.game, s.host, { do: "onward" }, s.now);
   assert.equal(s.game.phase, "auction");
-  a.points = -5;
+  a.points = a.shown = -5;
   Game.act(s.game, b.id, { do: "clearDebt", id: a.id }, s.now);
   assert.equal(a.points, 0);
 });
@@ -394,16 +394,17 @@ test("a late bid keeps the auction open, then the clock closes it", () => {
   assert.equal(s.game.phase, "sold");
 });
 
-test("steal takes over the top bid at the old bidder's cost, during the bidding or just after", () => {
+test("steal takes the award for good at the top bidder's cost, during the bidding or just after", () => {
   for (const after of [false, true]) {
     const s = lobby(3);
     toAuction(s, [500, 100, 0]);
     s.game.players[2].power = "steal";
-    refused(() => Game.act(s.game, s.ids[2], { do: "steal" }, s.now), /no bid/);
+    refused(() => Game.act(s.game, s.ids[2], { do: "steal" }, s.now), /nothing to steal/);
     bid(s, 0, 0, 500);
     if (after) close(s); else s.now = s.game.timer.at - 1000;
     Game.act(s.game, s.ids[2], { do: "steal" }, s.now);
-    if (!after) assert.equal(s.game.timer.at, s.now + TIMES.lastCall, "a steal leaves time to answer it");
+    assert.equal(s.game.phase, "sold", "a steal ends the bidding at once");
+    refused(() => bid(s, 1, 1, 600), /closed/);
     assert.deepEqual(Game.view(s.game, s.ids[0], s.now).news, { power: "steal", n: 1 }, "everyone hears about it, but not who did it");
     refused(() => Game.act(s.game, s.ids[2], { do: "steal" }, s.now), /don't have/);
     const r = result(s);

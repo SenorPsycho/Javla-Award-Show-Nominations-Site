@@ -223,7 +223,7 @@ const party = (() => {
     const user = player(by), target = player(on), thief = power === "steal", alone = user === target || !target;
     banner({
       title: thief ? "Stolen!" : "Debt wiped!", kind: thief ? "thief" : "",
-      text: thief ? "Somebody used their surprise and stole the top bid."
+      text: thief ? "Somebody used their surprise and stole this award."
         : !user || !target ? "Somebody used their surprise and cleared a debt."
         : alone ? `${user.name} used their surprise and cleared their own debt.` : `${user.name} used their surprise and cleared ${target.name}'s debt.`,
       paint(g, w, h, t) {
@@ -434,7 +434,7 @@ const party = (() => {
     if (twisted === state.since) return; // already running
     twisted = state.since;
     const { power } = state;
-    $("twistPower").textContent = !power ? "" : power === "clear" ? "And your surprise: you can clear one person's debt, or your own." : "And your surprise: you can steal the top bid, once. They still pay for it.";
+    $("twistPower").textContent = !power ? "" : power === "clear" ? "And your surprise: you can clear one person's debt, or your own." : "And your surprise: you can steal one award from whoever has the top bid. They still pay for it.";
     const beats = [...document.querySelectorAll("#twist .beat")];
     let playing = -1, lifted = calm.matches;
     const started = state.since;
@@ -868,7 +868,7 @@ const party = (() => {
 
     const { power } = state;
     show("powerBtn", power);
-    $("powerBtn").textContent = power === "steal" ? "Steal the top bid" : "Clear someone's debt";
+    $("powerBtn").textContent = power === "steal" ? "Steal this award" : "Clear someone's debt";
     $("powerBtn").disabled = power === "steal" ? !amount || !!mine : !state.players.some(debtOf);
     show("closeAuctionBtn", open && hosting());
 
