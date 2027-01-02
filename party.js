@@ -137,6 +137,15 @@ const party = (() => {
   function catchUp() {
     if (!waiting || busy) return;
     if (state && TITLES[waiting.phase]?.after === state.phase && curtain !== waiting.since && !calm.matches) return coverUp();
+    if (state?.phase === "welcome" && waiting.phase === "wheel" && !calm.matches && !unveiled) { // the cloth comes off first
+      unveiled = true;
+      setBusy(true);
+      show("onward", false);
+      gate.unveil();
+      setTimeout(() => setBusy(false), gate.UNVEIL * 1000);
+      return;
+    }
+    unveiled = false;
     const before = state;
     state = waiting;
     waiting = null;
@@ -167,7 +176,7 @@ const party = (() => {
   // Seconds since the host opened a game that comes in with an entrance
   const sinceOpened = (name, enters) => (state?.[name]?.round === 1 ? (now() - state[name].opens + enters) / 1000 : null);
   // The cutscene starts on top of the last game. Only once it hides everything does the page behind it change.
-  let curtain = null;
+  let curtain = null, unveiled = false;
   function coverUp() {
     setBusy(true);
     curtain = waiting.since;
@@ -335,7 +344,7 @@ const party = (() => {
         if (beat) sound.shot(); else sound.power();
         if (beat === 2) {
           $("welcome").classList.add("gate");
-          gate.play({ canvas: $("gateCanvas"), people: state.players, clock: () => (now() - started) / 1000 - BEATS[2], going, button: () => (state.ready ? $("onwardBtn").getBoundingClientRect() : null) });
+          gate.play({ canvas: $("gateCanvas"), people: state.players, clock: () => (now() - started) / 1000 - BEATS[2], going });
         }
       }
       requestAnimationFrame(frame);
