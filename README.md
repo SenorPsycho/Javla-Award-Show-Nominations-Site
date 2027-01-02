@@ -4,7 +4,7 @@ A Miami crime-game themed game show for 2 to 15 friends. Everyone who opens the 
 
 ## How a show runs
 
-1. Everyone opens the site, chooses **Start the show** and types a name and picks a colour and a hat. The first one in is the host, and can hand that over with **Make host**.
+1. Everyone opens the site, chooses **Join the party**, types a name and picks a colour and a hat. The first one in is the host, who starts the show from the lobby, and can hand that over with **Make host**.
 2. **Prize wheel:** one spin each, one person at a time. The two "?" slices give a surprise that stays secret until the end.
 3. **Roulette:** three rounds. Players can bet into debt, down to a limit.
 4. **Slots:** three rounds. Everyone can sit out or play on, even in debt.

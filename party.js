@@ -253,9 +253,8 @@ const party = (() => {
     }));
     if ($("renameDialog").open) newLook.take(coloursTaken());
     const here = state.players.filter((p) => p.online).length;
-    show("goBtn", hosting());
-    $("goBtn").disabled = here < RULES.minPlayers;
-    $("roomWait").textContent = !hosting() ? `Waiting for ${hostName()} to start.` : here < RULES.minPlayers ? "You need at least one more person." : `${here} of ${RULES.maxPlayers} seats taken.`;
+    $("goBtn").disabled = !hosting() || here < RULES.minPlayers;
+    $("roomWait").textContent = !hosting() ? `Only ${hostName()} can start the show. ${here} of ${RULES.maxPlayers} seats taken.` : here < RULES.minPlayers ? "You need at least one more person." : `${here} of ${RULES.maxPlayers} seats taken.`;
     show("lobbyHostBtn", !player(state.host)?.online);
   }
   $("goBtn").onclick = () => send("start");
