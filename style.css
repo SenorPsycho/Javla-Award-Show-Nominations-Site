@@ -95,7 +95,6 @@ main { flex: 1; display: grid; padding: clamp(1rem, 3vh, 2.5rem) 1rem; }
 .room-top h2 { margin: 0; font: 400 1.5rem/1 var(--display); color: var(--sun); }
 .people { list-style: none; margin: 0; padding: 0; max-height: 32vh; overflow: auto; }
 .people li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; min-height: 38px; font-size: 1.25rem; font-weight: 700; border-top: 1px solid #ffffff22; }
-.motion { color: #e9dff0; font-size: 1rem; }
 .people .link { font-size: 1rem; font-weight: 500; }
 .people .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .people .away { opacity: .5; }
@@ -477,14 +476,6 @@ dialog :focus-visible { outline-color: #b3155b; outline-offset: 1px; }
   #opening { padding-bottom: 0; }
   .playing main { padding-block: .6rem; }
 }
-/* For those who turned the cutscenes off on the first page (motion.js) */
-.calm .entering .back-one { display: none; }
-.calm .entering .paddock, .calm .entering .runner, .calm #race.entering > .note, .calm .entering .race-bar { animation: none; }
-.calm .entering .bet-now { display: none; }
-.calm .entering .round-top, .calm .entering #rouletteCanvas, .calm .entering .cloth, .calm .entering .spot, .calm .entering .bets .note, .calm .entering .bets .chips, .calm .entering .bets .row { animation: none; }
-.calm #auction:not(.presenting) .sale, .calm .onward .big, .calm .onward.gate .big, .calm #wheelCanvas, .calm .curtain, .calm #moment::before, .calm .beat, .calm .roll li, .calm .rules li, .calm #welcome::before { animation: none; }
-.calm .stars, .calm .busted #wheel, .calm .busted .police::before, .calm .busted .police::after { animation: none; }
-.calm .set::after { transition: none; }
 @media (max-height: 760px) and (orientation: landscape) { /* room for the winner's buttons on a short screen */
   #stage { gap: .35rem; }
   #stage .plate { width: min(330px, 100%); }
