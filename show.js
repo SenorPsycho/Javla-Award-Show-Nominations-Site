@@ -10,7 +10,7 @@ function el(tag, text, className) {
 }
 
 // ---------- Scenes ----------
-const SCENES = ["opening", "welcome", "wheel", "roulette", "slots", "twist", "auction", "limo", "gala", "stage", "finale", "interlude", "moment", "goodbye"];
+const SCENES = ["opening", "welcome", "wheel", "roulette", "race", "twist", "auction", "limo", "gala", "stage", "finale", "interlude", "moment", "goodbye"];
 let scene = "opening";
 function go(next) {
   const changed = scene !== next;

@@ -77,12 +77,12 @@ const net = (() => {
           }
           return act(p, { do: "lock" });
         },
-        slots() {
-          const p = !game.slots.closed && Date.now() >= game.slots.opens && others.find((x) => !game.slots.locked[x.id]);
+        race() {
+          const p = !game.race.run && Date.now() >= game.race.opens && others.find((x) => !game.race.locked[x.id]);
           if (!p) return false;
           const amount = any([0, ...Game.RULES.chips]);
-          if (amount) act(p, { do: "stake", amount });
-          return act(p, { do: "pull" });
+          if (amount) act(p, { do: "back", horse: Math.floor(Math.random() * Game.RULES.odds.length), amount });
+          return act(p, { do: "lock" });
         },
         auction() {
           const { index, top } = game.award;

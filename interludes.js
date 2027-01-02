@@ -1,6 +1,7 @@
 // The cutscenes between the games. From the wheel to roulette, the whole crew struts into a gold
 // lift, rides to the high rollers' floor, and the doors open onto the table. From roulette to the
-// slots, a giant roulette ball breaks loose and chases them down the hall.
+// races, a giant roulette ball breaks loose and chases them out of the casino, onto horses, and
+// over the fence of the racecourse.
 const interludes = (() => {
   const { linear, glow, room, sheet, fit } = casino.tools;
   const { clamp, smooth } = extraction.tools;
@@ -356,9 +357,13 @@ const interludes = (() => {
     });
   }
   // ---------- The chase ----------
-  const LOOSE = 3.4, RUN = 10.4, BANG = 11.2, TITLE = 12.7; // seconds: the ball is out, the slots, the hit, the title
-  const SPEED = 1.7, BRAKE = 1; // how fast the hall goes by, in screen heights, and how long it takes to stop
-  const HURDLES = [5.1, 6.7], SCOOP = 8.1;
+  // Two clocks. t is real seconds. The world goes by on its own clock, which runs along with t until
+  // the fence, where it drops into slow motion and then to a stop. Everything in their way uses that one.
+  const LOOSE = 3.4, TITLE = 15.3, SLOW = 12.7, CALM = 14.7, STOP = 17, LAZY = 0.55; // t
+  const HURDLES = [4.7, 6], SCOOP = 7.2, DOORS = 8.9, MOUNT = 0.85, FENCE = 13; // the world's clock. MOUNT: seconds from the doors to the saddle
+  const SPEED = 1.7; // screen heights a second
+  const LAST = SLOW + (CALM - SLOW) * LAZY;
+  const world = (t) => (t < SLOW ? t : t < CALM ? SLOW + (t - SLOW) * LAZY : LAST + LAZY * (STOP - CALM) * (1 - (1 - clamp((t - CALM) / (STOP - CALM))) ** 2) / 2);
   function marble(g, x, y, r, turn) {
     const f = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
     f.addColorStop(0, "#ffffff");
@@ -386,7 +391,10 @@ const interludes = (() => {
   }
   function chase({ people, clock, going, opened }) {
     const n = people.length, made = {};
-    const sounds = [[0.1, () => sound.whoosh()], [1.5, () => sound.lever()], [LOOSE - 0.6, () => sound.power()], [LOOSE, () => sound.engine(RUN - LOOSE)], ...HURDLES.map((at) => [at + 0.25, () => sound.chips(8)]), [SCOOP, () => sound.whoosh()], [BANG, () => sound.crash()], [BANG + 0.5, () => sound.win()], [TITLE + 0.3, () => sound.fanfare()]].filter(([at]) => at > clock() - 0.3);
+    const sounds = [
+      [0.1, () => sound.whoosh()], [1.5, () => sound.lever()], [LOOSE - 0.4, () => sound.whoosh()], [LOOSE, () => sound.engine(DOORS - LOOSE)], ...HURDLES.map((at) => [at + 0.25, () => sound.chips(8)]),
+      [SCOOP, () => sound.whoosh()], [DOORS - 0.3, () => sound.lever()], [DOORS + 1, () => sound.gallop?.(STOP - DOORS - 1.6)], [SLOW + 0.2, () => sound.whoosh()], [CALM - 0.5, () => sound.brake()], [TITLE, () => sound.crowd(4.5)], [TITLE + 0.3, () => sound.fanfare()]
+    ].filter(([at]) => at > clock() - 0.3);
     const rnd = (i, q) => Math.abs(Math.sin(i * 12.9898 + q * 78.233) * 43758.5453) % 1;
 
     function loose(g, w, h, t) {
@@ -440,8 +448,8 @@ const interludes = (() => {
     };
     // Everyone gets a lane, so the crowd stays readable. Narrow screens get more lanes.
     const crowd = (w, h, room) => {
-      const lanes = w < h && n > 6 ? 5 : 3, size = Math.min(h * (n > 8 ? 0.22 : 0.27), room / Math.ceil(n / lanes) / 0.62);
-      return { size, y: (i) => h * (0.97 - (lanes - 1 - (i % lanes)) * (lanes > 3 ? 0.045 : 0.05)), lane: (i) => i % lanes };
+      const lanes = w < h && n > 6 ? 5 : 3, size = Math.min(h * (n > 8 ? 0.22 : 0.27), w * 0.42, room / Math.ceil(n / lanes) / 0.62);
+      return { size, y: (i) => h * (0.97 - (lanes - 1 - (i % lanes)) * (lanes > 3 ? 0.045 : 0.05)) };
     };
     const ballSize = (w, h) => Math.min(h * 0.31, w * 0.27);
     const chip = (g, x, y, r, i, t) => {
@@ -466,88 +474,196 @@ const interludes = (() => {
         l: i % 3 ? [-0.3, 0.32 + flail * 0.16] : [-0.24, -0.12 + flail * 0.05], r: i % 3 ? [0.3, 0.32 - flail * 0.16] : [0.24, -0.12 - flail * 0.05]
       }, t + i);
     }
-    const inRows = (lane) => people.map((p, i) => [p, i]).sort((a, b) => lane(a[1]) - lane(b[1]));
-    // The same hall all the way: it rushes by, slows down at the slots, and turns into the title
-    function hall(g, w, h, t) {
-      const s = t - LOOSE, flat = SPEED * (RUN - LOOSE), braking = clamp((t - RUN) / BRAKE);
-      const gone = s < RUN - LOOSE ? SPEED * s : flat + SPEED * BRAKE * (braking - braking * braking / 2);
-      const ahead = (flat + SPEED * BRAKE / 2 - gone) * h; // how far off the machines still are
-      const bang = t - BANG, calmed = smooth((t - TITLE) / 1.9), blink = Math.floor(t * 9);
-      const jolt = bang > 0 ? Math.exp(-bang * 5) * h * 0.03 : h * 0.004;
-      const close = 1 + 0.1 * Math.sin(clamp((t - SCOOP + 0.3) / 1.6) * Math.PI);
+    // Outside: the sky, the sun and the sea stand still, the rest goes by at its own pace
+    const coast = (g, w, h) => {
+      g.fillStyle = linear(g, 0, 0, 0, h * 0.6, ["#2a1250", "#8a2a7a", "#f0588a", "#ffb56b"]);
+      g.fillRect(0, 0, w, h);
+      glow(g, w * 0.66, h * 0.55, h * 0.6, "#ffcb72", "90");
+      g.fillStyle = linear(g, 0, h * 0.3, 0, h * 0.6, ["#fff1b8", "#ff9a6a"]);
+      g.beginPath();
+      g.arc(w * 0.66, h * 0.6, h * 0.2, Math.PI, 0);
+      g.fill();
+      g.fillStyle = linear(g, 0, h * 0.6, 0, h * 0.72, ["#c8548a", "#5a2470"]);
+      g.fillRect(0, h * 0.6, w, h * 0.13);
+      g.fillStyle = "#ffdf9f";
+      for (let i = 0; i < 26; i++) { g.globalAlpha = 0.2 + rnd(i, 3) * 0.4; const long = h * (0.03 + rnd(i, 1) * 0.1); g.fillRect(w * 0.66 - long / 2 + (rnd(i, 2) - 0.5) * h * 0.3, h * (0.607 + (i / 26) * 0.1), long, h * 0.0035); }
+      g.globalAlpha = 1;
+    };
+    const palm = (g, x, y, s, t, i) => {
+      const lean = (i % 2 ? 1 : -1) * 0.1, tx = x + lean * s, ty = y - s;
+      g.strokeStyle = g.fillStyle = "#2a1040";
+      g.lineCap = "round";
+      g.lineWidth = s * 0.05;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.quadraticCurveTo(x, y - s * 0.5, tx, ty);
+      g.stroke();
+      for (let j = 0; j < 8; j++) {
+        const a = -Math.PI * (j / 7) * 1.2 + Math.PI * 0.1 + Math.sin(t * 1.3 + j) * 0.03, cos = Math.cos(a), sin = Math.sin(a);
+        g.beginPath();
+        g.moveTo(tx, ty);
+        g.quadraticCurveTo(tx + cos * s * 0.3, ty + sin * s * 0.3 - s * 0.06, tx + cos * s * 0.45, ty + sin * s * 0.18 + s * 0.13);
+        g.quadraticCurveTo(tx + cos * s * 0.24, ty + sin * s * 0.16, tx, ty);
+        g.fill();
+      }
+    };
+    function beach(g, w, h, shift, t) {
+      g.drawImage(made.coast ||= sheet(w, h, coast), 0, 0);
+      const gap = h * 1.5, far = shift * 0.55;
+      for (let k = Math.floor(far / gap); k * gap - far < w + h; k++) palm(g, k * gap - far + h * 0.4, h * 0.745, h * (0.44 + rnd(k & 7, 9) * 0.1), t, k);
+      g.fillStyle = linear(g, 0, h * 0.72, 0, h * 0.755, ["#f2b98a", "#c97f78"]); // sand, then the promenade
+      g.fillRect(0, h * 0.722, w, h * 0.04);
+      g.fillStyle = linear(g, 0, h * 0.755, 0, h, ["#5a3470", "#24102f"]);
+      g.fillRect(0, h * 0.755, w, h);
+      g.fillStyle = "#ffcb72";
+      g.fillRect(0, h * 0.755, w, h * 0.006);
+      g.fillStyle = "#ffdf9f50";
+      for (let x = -(shift % (h * 0.5)) - h * 0.5; x < w; x += h * 0.5) for (const [y, k] of [[0.82, 0.8], [0.915, 1]]) { g.beginPath(); for (const [a, b] of [[0, 0], [0.2, 0], [0.19, 0.008], [-0.01, 0.008]]) g.lineTo(x + a * h * k, h * (y + b)); g.fill(); }
+    }
+    // The course, when there is no better picture of it
+    const plain = (g, w, h) => {
+      coast(g, w, h);
+      g.fillStyle = linear(g, 0, h * 0.6, 0, h, ["#3f9a63", "#1c5a42"]);
+      g.fillRect(0, h * 0.6, w, h);
+      g.fillStyle = "#fff0dc";
+      g.fillRect(0, h * 0.63, w, h * 0.007);
+      for (let x = 0; x < w; x += h * 0.14) g.fillRect(x, h * 0.63, h * 0.007, h * 0.04);
+    };
+    const turf = (g, x, w, h, shift) => {
+      if (x > w) return;
+      const from = Math.max(0, x);
+      g.save();
+      g.beginPath();
+      g.rect(from, 0, w, h);
+      g.clip();
+      g.fillStyle = linear(g, 0, h * 0.74, 0, h, ["#3f9a63", "#1c5a42"]);
+      g.fillRect(from, h * 0.74, w, h);
+      g.fillStyle = "#ffffff12"; // mown stripes
+      const wide = h * 0.34;
+      for (let s = -(shift % (wide * 2)) - wide * 2; s < w + h; s += wide * 2) { g.beginPath(); for (const [a, b] of [[0, 0.74], [wide, 0.74], [wide * 0.6, 1], [-wide * 0.4, 1]]) g.lineTo(s + a, h * b); g.fill(); }
+      g.restore();
+    };
+    function fence(g, x, h) { // a hedge with a white rail, and the water behind it
+      g.fillStyle = linear(g, 0, h * 0.8, 0, h * 0.99, ["#7fc9f2", "#3a78c0"]);
+      g.strokeStyle = "#e8f6ff";
+      g.lineWidth = h * 0.005;
+      g.beginPath();
+      for (const [a, b] of [[0.03, 0.8], [0.47, 0.8], [0.55, 0.985], [0.09, 0.985]]) g.lineTo(x + a * h, b * h);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      const face = (fill, low, high) => { g.fillStyle = fill; g.beginPath(); for (const [a, b] of [[-0.055, 0.795], [0.045, 0.985]]) g.lineTo(x + a * h, (b - low) * h); for (const [a, b] of [[0.045, 0.985], [-0.055, 0.795]]) g.lineTo(x + a * h, (b - high) * h); g.fill(); };
+      face("#17452f", 0, 0.1);
+      face("#2f7d4d", 0.03, 0.1);
+      face("#fff0dc", 0.1, 0.115);
+      face("#fff0dc", 0.055, 0.064);
+      g.fillStyle = "#fff0dc";
+      for (const k of [0, 0.5, 1]) g.fillRect(x + (-0.055 + k * 0.1) * h - h * 0.006, h * (0.795 + k * 0.19 - 0.125), h * 0.012, h * 0.125);
+    }
+    function front(g, x, h, t, hit) { // the casino's outside wall, seen from the side, with the door thrown open
+      const swing = 1 - Math.exp(-Math.max(0, t - DOORS + 0.25) * 7), wide = h * 0.34 * swing;
+      const light = g.createLinearGradient(x - h * 0.8, 0, x, 0);
+      light.addColorStop(0, "#ffb56b00");
+      light.addColorStop(1, "#ffb56b70");
+      g.fillStyle = light;
+      g.fillRect(x - h * 0.8, 0, h * 0.8, h);
+      g.fillStyle = linear(g, x, 0, x + h * 0.1, 0, ["#3a1450", "#c2407f", "#e86a96"]);
+      g.fillRect(x, 0, h * 0.1, h * 0.755);
+      g.fillStyle = "#ffcb72";
+      for (const y of [0.1, 0.13, 0.16]) g.fillRect(x, h * y, h * 0.11, h * 0.008);
+      if (swing > 0.02) { // one big gold leaf, swinging away from us
+        const points = [[0.1 * h, 0.34 * h], [0.1 * h + wide, 0.37 * h], [0.1 * h + wide, 0.725 * h], [0.1 * h, 0.755 * h]];
+        g.beginPath();
+        for (const [a, b] of points) g.lineTo(x + a, b);
+        g.closePath();
+        g.fillStyle = gold(g, x + h * 0.1, x + h * 0.1 + wide);
+        g.fill();
+        g.lineWidth = h * 0.006;
+        g.strokeStyle = "#5a2f1c";
+        g.stroke();
+      }
+      for (let i = 0; i < 9; i++) { // the awning
+        g.fillStyle = i % 2 ? "#fff0dc" : "#c92a55";
+        g.beginPath();
+        for (const [a, b] of [[i, 0], [i + 1, 0], [i * 1.12 + 1.3, 1], [i * 1.12 + 0.1, 1]]) g.lineTo(x + h * (0.1 + a * 0.05), h * (0.255 + b * 0.07));
+        g.fill();
+      }
+      if (hit > 0) { // the ball came through as well
+        g.fillStyle = "#1d0b2e";
+        g.beginPath();
+        for (const [a, b] of [[0, 0.3], [0.05, 0.36], [0.11, 0.33], [0.11, 0.756], [0, 0.756]]) g.lineTo(x + a * h, b * h);
+        g.fill();
+      }
+    }
+
+    // One long run to the right: down the hall, out of the doors, onto the horses, along the beach,
+    // over the fence, and up to the grandstand.
+    function run(g, w, h, t) {
+      const u = world(t), s = t - LOOSE, upright = w < h, pace = SPEED * h, shift = (u - LOOSE) * pace;
+      const at = (when, x = w * 0.5) => x + (when - u) * pace; // where something that is at x at that time is now
+      const door = at(DOORS), rail = at(FENCE, w * 0.6), calmed = smooth(clamp((t - TITLE) / 1.9)), course = smooth(clamp((t - SLOW - 0.5) / 1.6));
+      const jolt = h * 0.003 * (1 - clamp((t - DOORS) / 0.8)) * clamp(s), close = 1 + 0.1 * Math.sin(clamp((t - SCOOP + 0.3) / 1.6) * Math.PI);
       g.translate(Math.sin(t * 47) * jolt, Math.sin(t * 39) * jolt);
       g.translate(w * 0.1, h * 0.95);
       g.scale(close, close);
       g.translate(-w * 0.1, -h * 0.95);
-      hallway(g, w, h, gone * h);
 
-      const arrow = w * 0.55 + (RUN - 1.7 - t) * SPEED * h; // the way to the slots
-      if (Math.abs(arrow - w / 2) < w) {
-        g.textAlign = "center";
+      // ---------- Where they are ----------
+      if (door < w * 1.02) {
+        if (course < 1) {
+          beach(g, w, h, shift, t);
+          turf(g, rail, w, h, shift);
+        }
+        if (course) { // the stands come closer, and by the end the picture stands still
+          const near = 1 + 0.14 * (1 - smooth(clamp((t - SLOW) / (STOP - SLOW))));
+          g.save();
+          g.globalAlpha = course;
+          g.translate(w / 2, h * 0.75);
+          g.scale(near, near);
+          g.translate(-w / 2, -h * 0.75);
+          g.drawImage(made.course ||= sheet(w, h, (q, qw, qh) => (typeof derby === "object" && derby.course ? derby.course : plain)(q, qw, qh)), 0, 0);
+          g.restore();
+        }
+      }
+      const r = ballSize(w, h), bx = -r * 1.1 + 1.7 * r * smooth(clamp(s / (DOORS - LOOSE - 0.6))), by = h * 0.94 - r;
+      const through = DOORS + (w * 0.5 - bx - r) / pace; // when the ball gets to the doors
+      if (door > -h * 0.7) {
+        if (door > 0) {
+          g.save();
+          g.beginPath();
+          g.rect(-w * 0.2, -h * 0.2, door + w * 0.2, h * 1.4);
+          g.clip();
+          hallway(g, w, h, shift);
+          g.restore();
+        }
+        front(g, door, h, t, u - through);
+      }
+      for (const when of [5.4, 7.6]) { // the way to the races
+        const x = at(when);
+        if (x < -h || x > w + h * 0.1) continue;
+        g.textAlign = "left";
         g.textBaseline = "middle";
-        g.font = `${h * 0.1}px Anton, Impact, sans-serif`;
-        const aw = g.measureText("SLOTS").width;
+        g.font = `${h * 0.095}px Anton, Impact, sans-serif`;
+        const wide = g.measureText("RACES").width;
         g.fillStyle = "#12061d";
         g.strokeStyle = "#ffcb72";
         g.lineWidth = h * 0.007;
         g.beginPath();
-        g.roundRect(arrow - aw * 0.7, h * 0.1, aw * 1.9, h * 0.15, h * 0.02);
+        g.roundRect(x, h * 0.1, wide + h * 0.22, h * 0.15, h * 0.02);
         g.fill();
         g.stroke();
         g.fillStyle = "#ff8fbb";
-        g.fillText("SLOTS", arrow, h * 0.18);
+        g.fillText("RACES", x + h * 0.035, h * 0.18);
         g.fillStyle = "#ffcb72";
         g.beginPath();
-        for (const [x, y] of [[0.68, -0.012], [0.88, -0.012], [0.88, -0.035], [1.08, 0], [0.88, 0.035], [0.88, 0.012], [0.68, 0.012]]) g.lineTo(arrow + aw * x, h * (0.177 + y));
+        for (const [a, b] of [[0, -0.012], [0.06, -0.012], [0.06, -0.035], [0.12, 0], [0.06, 0.035], [0.06, 0.012], [0, 0.012]]) g.lineTo(x + wide + h * (0.065 + a), h * (0.177 + b));
         g.fill();
       }
+      if (rail < w * 1.2 && rail > -h * 0.8) fence(g, rail, h);
 
-      // The machines. The ball hits the jackpot on all of them, and then they never stop
-      const mh = h * 0.5, mw = mh * (wheels.SLOT.wide / wheels.SLOT.tall), count = Math.ceil(w / (mw * 0.72)) + 1;
-      if (ahead < w * 1.1) {
-        const show = (key, m, at) => wheels.slots(made[key] ||= document.createElement("canvas"), { hand: null, who: null, last: [0, 2, 3], ...m }, at, mw);
-        if (!made.off) show("off", { reels: [0, 2, 3], won: 0, spin: null, screen: "INSERT CHIPS" }, 0);
-        if (bang > 0) for (const k of [0, 1]) { // two that take turns: one still rolling, one paying out
-          const into = ((Math.max(0, bang) + k * 3.6) % 7.2) * 1000, full = JavlaGame.TIMES.slotsSpin, paid = bang < 2.4 || into > full;
-          show(`on${k}`, { reels: [4, 4, 4], won: paid ? 777 : 0, spin: { at: 0, landed: paid }, screen: paid ? "JACKPOT" : "GOOD LUCK" }, bang < 2.4 ? full + 100 + bang * 400 : into);
-        }
-        for (let i = 0; i < count; i++) {
-          const x = w / 2 + (i - (count - 1) / 2) * mw * 0.72 - mw * 0.38 + ahead;
-          if (x < w) g.drawImage(bang > 0 && (calmed || (blink + i) % 5) ? made[`on${i % 2}`] : made.off, x, h * 0.32, mw, mh);
-        }
-        // The dead sign over them lights up, then grows into the title
-        const big = Math.min(h * 0.2, w * 0.32), size = big + (Math.min(h * 0.27, w * 0.4) - big) * calmed, y = h * (0.17 + 0.03 * calmed);
-        if (bang > 0) glow(g, w / 2, y, h * (0.55 + 0.1 * calmed), "#ff4f93", "90");
-        if (bang < 0) {
-          g.font = `${big}px Anton, Impact, sans-serif`;
-          g.textAlign = "center";
-          g.textBaseline = "middle";
-          g.lineWidth = big * 0.1;
-          g.strokeStyle = "#1d0b2e";
-          g.strokeText("SLOTS", w / 2 + ahead, y);
-          g.fillStyle = "#a05a98";
-          g.fillText("SLOTS", w / 2 + ahead, y);
-        } else if (bang > 0.7 || blink % 3) neon(g, w / 2, y, size, "SLOTS", bang + 2);
-        if (calmed) { // a marquee of bulbs under the word
-          g.globalAlpha = calmed;
-          const bulbs = 21, across = Math.min(w * 0.86, h * 0.95);
-          for (let i = 0; i < bulbs; i++) {
-            g.beginPath();
-            g.arc(w / 2 + (i / (bulbs - 1) - 0.5) * across, y + size * 0.68, h * 0.007, 0, TURN);
-            g.fillStyle = (i + Math.floor(t * 7)) % 3 ? "#a8406f" : "#fff6dd";
-            g.fill();
-          }
-          g.globalAlpha = 1;
-        }
-      }
-
-      // The ball gains on them, slams into the first machine, and rolls off again
-      const r = ballSize(w, h), stop = w * (w < h ? 0.1 : 0.17), near = -r * 1.1 + 1.7 * r * smooth(s / (RUN - LOOSE));
-      const hitting = clamp((t - RUN) / (BANG - RUN)), away = smooth((bang - 0.5) / 1.6);
-      const bx = near + (stop - near) * hitting - away * (stop + r * 1.6), by = h * 0.94 - r;
-      for (const at of HURDLES) { // stacks of chips in the way: they jump, the ball doesn't
-        const x = w * 0.6 + (at - t) * SPEED * h, smash = at + (w * 0.6 - bx - r) / (SPEED * h);
-        if (t < smash && x < w * 1.2) for (let q = 0; q < 3; q++) for (let k = 0; k < 4 + (q % 2) * 2; k++) {
+      for (const when of HURDLES) { // stacks of chips in the way: they jump, the ball doesn't
+        const x = at(when, w * 0.6), smash = when + (w * 0.6 - bx - r) / pace;
+        if (u < smash && x < w * 1.2) for (let q = 0; q < 3; q++) for (let k = 0; k < 4 + (q % 2) * 2; k++) {
           g.fillStyle = (k + q) % 2 ? "#fff0dc" : ["#ff4f93", "#ffcb72", "#7a2bb0"][q];
           g.strokeStyle = "#12061b";
           g.lineWidth = h * 0.003;
@@ -556,55 +672,113 @@ const interludes = (() => {
           g.fill();
           g.stroke();
         }
-        burst(g, h, bx + r, h * 0.9, t - smash, 34, t);
+        burst(g, h, bx + r, h * 0.9, u - smash, 34, t);
       }
 
-      const from = r * 1.35 + w * 0.05, room = w * 0.96 - from, pack = crowd(w, h, room);
-      const rows = Math.ceil(n / (w < h ? 5 : 15)), per = Math.ceil(n / rows), tall = Math.min(h * (rows > 1 ? 0.17 : 0.27), (w * 0.9) / per / 0.66);
-      const place = (i) => {
-        const row = Math.floor(i / per), many = Math.min(per, n - row * per), x = from + ((i + 0.5) / n) * room, wander = bang < 0 ? 1 : 1 - clamp(bang * 2);
-        const runX = x + Math.sin(t * 1.7 + i * 2.3) * pack.size * 0.1 * wander, titleX = w / 2 + ((i % per) - (many - 1) / 2) * tall * 0.7;
-        return { x: runX + (titleX - runX) * calmed, y: pack.y(i) + (h * (0.865 - (rows - 1 - row) * 0.055) - pack.y(i)) * calmed, size: pack.size + (tall - pack.size) * calmed };
+      const since = t - TITLE - 0.3, size = Math.min(h * 0.22, w * 0.2), y = h * (upright ? 0.24 : 0.185);
+      if (calmed) {
+        g.fillStyle = linear(g, 0, 0, 0, h * 0.55, ["#12061ba0", "#12061b00"]); // makes the sky dark enough to read it on
+        g.globalAlpha = calmed;
+        g.fillRect(-w, -h * 0.2, w * 3, h * 0.75);
+        glow(g, w / 2, y, h * 0.55, "#ff4f93", "70");
+        g.globalAlpha = 1;
+      }
+
+      // ---------- The crew ----------
+      const from = r * 1.35 + w * 0.05, room = w * 0.95 - from, pack = crowd(w, h, room), lanes = upright && n > 6 ? 5 : 3;
+      const steed = Math.min(h * (n > 8 ? 0.27 : 0.33), w * 0.45, room / Math.ceil(n / lanes) / (upright ? 0.85 : 1.05)); // how tall a horse with its rider is
+      const rows = Math.ceil(n / (upright ? 3 : n > 10 ? 5 : 6)), per = Math.ceil(n / rows);
+      const tall = Math.min(h * (rows > 2 ? 0.215 : rows > 1 ? 0.25 : 0.33), (w * (upright ? 0.96 : 0.9)) / per / 1.18), deep = Math.min(tall * 0.42, h * 0.075);
+      const spot = (i) => {
+        const row = Math.floor(i / per), many = Math.min(per, n - row * per);
+        const runX = from + ((i + 0.5) / n) * room + Math.sin(t * 1.7 + i * 2.3) * pack.size * 0.1 * (1 - calmed), titleX = w / 2 + ((i % per) - (many - 1) / 2) * tall * 1.16;
+        return { x: runX + (titleX - runX) * calmed, y: pack.y(i) + (h * 0.865 - (rows - 1 - row) * deep - pack.y(i)) * calmed, size: steed + (tall - steed) * calmed };
       };
+      const shade = (x, y, size) => { g.fillStyle = "#00000038"; g.beginPath(); g.ellipse(x, y, size * 0.5, size * 0.045, 0, 0, TURN); g.fill(); };
+      const onBall = (i) => n > 1 && i === 0 && u > SCOOP;
       const draw = (p, i) => {
-        const at = place(i), rider = n > 1 && i === 0;
-        let up = 0;
-        if (bang < 0) {
-          for (const j of HURDLES) { const k = (w * 0.6 + (j - t) * SPEED * h - at.x) / (h * 0.34); if (Math.abs(k) < 1) up = Math.cos(k * Math.PI / 2) * h * 0.13; }
-          if (rider && t > SCOOP) { // too slow: the ball picks them up, and they have to run on top of it
-            const k = smooth((t - SCOOP) / 0.5);
-            at.x += (Math.max(bx, at.size * 0.3) - at.x) * k;
-            at.y += (by - r * 0.97 - at.y) * k;
-            at.size *= 1 - 0.25 * k;
-            up = Math.sin(k * Math.PI) * h * 0.1;
-          }
-          runner(g, w, h, t, p, i, at.x, { size: at.size, y: () => at.y - up });
-          return;
+        const { x, y, size } = spot(i), up = DOORS + (w * 0.5 - x) / pace + MOUNT + (i % 3) * 0.08; // when this one is in the saddle
+        const waits = x + Math.max(0, up - u) * pace, rides = u >= up, near = clamp((u - up) / 0.35);
+        if (waits < w + size) {
+          const k = (rail + h * 0.25 - x) / (h * 0.62), leap = Math.abs(k) < 1 ? Math.cos(k * Math.PI / 2) : 0, gait = near * (1 - smooth(clamp((t - CALM) / (STOP - CALM))));
+          const wave = Math.max(0, Math.sin(t * 2.2 - i * 0.6)) * clamp((t - TITLE - 1.6) * 1.5);
+          shade(waits, y, size);
+          horses.draw(g, waits, y, size, i % 6, {
+            rider: rides ? p : null, gait, stride: u * 15 + i * 1.3, up: (leap * h * 0.19) / size,
+lean: leap ? -0.28 * Math.sin(k * Math.PI) : 0, cheer: rides ? Math.max(wave, leap > 0.3 ? leap * 0.6 * (i % 2) : 0) : 0, look: 0
+          }, t + i);
         }
-        if (rider) { // thrown off, in a nice arc
-          const k = clamp(bang / 0.8);
-          at.size *= 0.75 + 0.25 * k;
-          at.x += (stop - at.x) * (1 - k);
-          at.y += (h * 0.94 - r * 1.97 - at.y) * (1 - k) - Math.sin(k * Math.PI) * h * 0.16;
+        if (rides) return;
+        let px = x, py = y, body = pack.size;
+        for (const j of HURDLES) { const k = (at(j, w * 0.6) - x) / (h * 0.34); if (Math.abs(k) < 1) py = y - Math.cos(k * Math.PI / 2) * h * 0.13; }
+        if (onBall(i)) { // too slow: the ball picks them up, and they have to run on top of it
+          const k = smooth(clamp((u - SCOOP) / 0.5));
+          px += (Math.max(bx, body * 0.3) - px) * k;
+          py += (by - r * 0.97 - py) * k - Math.sin(k * Math.PI) * h * 0.1;
+          body *= 1 - 0.25 * k;
         }
-        const party = Math.abs(Math.sin(bang * 7 + i)) * 0.09 * clamp(bang * 2) * (1 - calmed), wave = Math.max(0, Math.sin(t * 2.2 - i * 0.6));
-        const moving = calmed > 0 && calmed < 1;
-        cast.draw(g, at.x, at.y, at.size, p, { cheer: clamp(bang * 4) * (1 - calmed) + wave * calmed, bob: party + wave * 0.05 * calmed, step: moving ? Math.sin(t * 12 + i) * 0.1 : 0, talk: rider && bang < 0.8 }, t + i);
+        const jump = clamp((u - up + 0.5) / 0.5); // into the saddle
+        if (jump) { px += (waits - px) * smooth(jump); py += (y - size * 0.3 - py) * jump - Math.sin(jump * Math.PI) * h * 0.13; body += (size * 0.62 - body) * jump; }
+        if (jump) cast.draw(g, px, py, body, p, { l: [-0.3, -0.05], r: [0.3, -0.05], step: 0.15, talk: true }, t + i);
+        else runner(g, w, h, t, p, i, px, { size: body, y: () => py });
       };
-      const order = calmed > 0.5 ? people.map((p, i) => [p, i]) : inRows(pack.lane), riding = n > 1 && t > SCOOP && bang < 0.8;
-      for (const [p, i] of order) if (!riding || i) draw(p, i);
-      if (away < 1) marble(g, bx, by, r, s < RUN - LOOSE ? s * 5.2 : 36 + hitting * 3 - away * 5);
-      if (riding) draw(people[0], 0);
+      const order = people.map((p, i) => [p, i]).sort(([, a], [, b]) => spot(a).y - spot(b).y), last = onBall(0) && u < DOORS + 2;
+      for (const [p, i] of order) if (!last || i) draw(p, i);
 
-      burst(g, h, stop + r, h * 0.6, bang, 45, t);
-      for (let i = 0; i < 65 && bang > 0 && bang < 5; i++) { // every machine pays out
-        const q = bang - 0.1 - rnd(i, 1) * 1.2, y = h * 0.6 - h * (0.6 + rnd(i, 4) * 0.9) * q + h * 1.3 * q * q;
-        if (q > 0 && y < h * 1.03) chip(g, rnd(i, 3) * w + (rnd(i, 2) - 0.5) * h * 0.5 * q, y, h * 0.017, i, t);
+      // The ball can't jump. It bumps into the hedge, hops over, and flops into the water
+      const bump = FENCE + (w * 0.6 - h * 0.06 - bx - r) / pace, after = (u - bump) / LAZY;
+      if (after < 0) marble(g, bx, by, r, s * 5.2);
+      else if (after < 2.4) {
+        const k = clamp(after / 0.8), sunk = clamp((after - 0.8) / 0.5);
+        g.save();
+        if (k === 1) { g.beginPath(); g.rect(-w, -h, w * 3, h * 1.965); g.clip(); }
+        marble(g, rail - h * 0.06 - r + (h * 0.4 + r) * k, by - Math.sin(k * Math.PI) * h * 0.13 + smooth(sunk) * r * 1.1, r, s * 5.2 - after);
+        g.restore();
+        const wet = (after - 0.75) * 0.9;
+        for (let i = 0; i < 46 && wet > 0 && wet < 1.5; i++) { // splash
+          const fy = h * 0.95 - h * (0.3 + rnd(i, 4) * 0.8) * wet + h * 1.3 * wet * wet;
+          if (fy > h * 0.97) continue;
+          g.beginPath();
+          g.arc(rail + h * 0.34 + (rnd(i, 2) - 0.5) * h * 1.1 * wet, fy, h * (0.005 + rnd(i, 6) * 0.01), 0, TURN);
+          g.fillStyle = i % 3 ? "#bfe6ff" : "#ffffff";
+          g.fill();
+        }
       }
-      if (calmed) for (let i = 0; i < 34; i++) { // and then it gently keeps raining chips
-        const fall = (rnd(i, 5) + (t - TITLE) * (0.07 + rnd(i, 6) * 0.07)) % 1;
-        g.globalAlpha = calmed * clamp((0.92 - fall) * 8);
-        chip(g, rnd(i, 7) * w + Math.sin(t + i) * h * 0.02, fall * h * 1.05 - h * 0.05, h * (0.009 + rnd(i, 8) * 0.009), i, t * 0.5);
+      if (last) draw(people[0], 0);
+      for (let i = 0; i < 26; i++) { // plaster off the wall, as the ball comes through it
+        const q = u - through, fy = h * 0.55 - h * (0.1 + rnd(i, 4) * 0.7) * q + h * 1.3 * q * q;
+        if (q <= 0 || fy > h) continue;
+        g.save();
+        g.translate(door + h * 0.05 + (rnd(i, 2) + 0.2) * h * 1.6 * q, fy);
+        g.rotate(q * 5 + i);
+        g.fillStyle = ["#e86a96", "#c2407f", "#ffcb72"][i % 3];
+        g.fillRect(-h * 0.012, -h * 0.008, h * 0.024, h * 0.016);
+        g.restore();
+      }
+
+      // ---------- THE DERBY ----------
+      if (!calmed) return;
+      neon(g, w / 2, y, size, "THE DERBY", since);
+      g.globalAlpha = clamp((since - 1.1) / 0.5);
+      g.font = `${size * 0.26}px Anton, Impact, sans-serif`;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.lineJoin = "round";
+      g.lineWidth = size * 0.055;
+      g.strokeStyle = "#1d0b2e";
+      g.strokeText("Three races. Six horses.", w / 2, y + size * 0.84);
+      g.fillStyle = "#ffcb72";
+      g.fillText("Three races. Six horses.", w / 2, y + size * 0.84);
+      for (let i = 0; i < 26; i++) { // old betting slips, drifting down
+        const fall = (rnd(i, 5) + (t - TITLE) * (0.05 + rnd(i, 6) * 0.05)) % 1;
+        g.save();
+        g.globalAlpha = calmed * clamp((0.9 - fall) * 8) * clamp(fall * 10);
+        g.translate(rnd(i, 7) * w + Math.sin(t * 0.8 + i) * h * 0.03, fall * h);
+        g.rotate(Math.sin(t + i) * 0.8);
+        g.scale(1, 0.3 + 0.7 * Math.abs(Math.cos(t * 1.4 + i)));
+        g.fillStyle = ["#fff0dc", "#ffdf9f", "#ffb3cf"][i % 3];
+        g.fillRect(-h * 0.007, -h * 0.011, h * 0.014, h * 0.022);
+        g.restore();
       }
       g.globalAlpha = 1;
     }
@@ -628,10 +802,10 @@ const interludes = (() => {
           g.scale(0.4 + 0.6 * k, 0.4 + 0.6 * k);
           g.translate(-w / 2, -h * 0.56);
         }
-        (t < LOOSE ? loose : hall)(g, w, h, t);
+        (t < LOOSE ? loose : run)(g, w, h, t);
         g.restore();
-        const flash = 1 - Math.abs(t - LOOSE) / 0.2;
-        if (flash > 0) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = flash; g.fillStyle = "#e9dff0"; g.fillRect(0, 0, w, h); g.globalAlpha = 1; }
+        const veil = smooth(1 - clamp(Math.abs(t - LOOSE) / 0.35)); // the ball fills the picture, and behind it is the hall
+        if (veil > 0) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = veil; g.fillStyle = "#85759a"; g.fillRect(0, 0, w, h); g.globalAlpha = 1; }
       }
     });
   }

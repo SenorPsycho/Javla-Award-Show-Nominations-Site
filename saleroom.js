@@ -171,6 +171,7 @@ const saleroom = (() => {
     g.fillStyle = "#e8b48f";
     g.fill();
     box(g, -10, -51, 20, 7, 3, "#2a1a14");
+    for (const [hx, hy] of [[-10, -46], [10, -46], [-6, -51.5], [0, -52.5], [6, -51.5]]) dot(g, hx, hy, 3.2, "#2a1a14"); // curls
     g.fillStyle = "#ffcb72"; // half mask
     g.beginPath();
     g.ellipse(-4, -40, 5, 3.4, 0, 0, TURN);
@@ -182,6 +183,7 @@ const saleroom = (() => {
     g.ellipse(0, -33.5, 2.6, talking ? 0.8 + 1.7 * Math.abs(Math.sin(t * 13)) : 0.6, 0, 0, TURN);
     g.fillStyle = "#5a1c24";
     g.fill();
+    box(g, -2.1, -37.6, 4.2, 2.9, 0.7, "#1a0f0c"); // a toothbrush moustache, like Chaplin's
     g.save(); // his free arm
     g.translate(11, -20);
     g.rotate(1.25 - point * 1.5 + (talking ? Math.sin(t * 5) * 0.12 : 0));

@@ -193,7 +193,7 @@ const sound = (() => {
 
   // ---------- Effects ----------
   let ticked = 0;
-  let chopping = null, cheering = null;
+  let chopping = null, cheering = null, galloping = null;
   // The very first click may land before the audio is running; its sound is queued and plays as it starts.
   const effect = (play) => () => { if (audio && on.effects) play(effects, audio.currentTime + 0.005); };
 
@@ -322,6 +322,23 @@ const sound = (() => {
       [82.4, 82.4, 98, 110].forEach((freq, i) => tone(out, t + i * 0.17, { freq, length: 0.24, volume: 0.35, cutoff: 1600 }));
       [82.4, 164.8, 246.9, 329.6, 392].forEach((freq) => tone(out, t + 0.7, { freq, length: 2, volume: 0.15, cutoff: 2600 }));
     }),
+    bell: effect((out, t) => { for (const [freq, volume] of [[392, 0.2], [588, 0.1], [784, 0.05]]) tone(out, t, { freq, length: 1.1, volume, type: "sine", attack: 0.006 }); }),
+    // Hooves on grass: low thumps in threes. gallop(0) fades them out.
+    gallop: (seconds) => effect((out, t) => {
+      galloping?.gain.setTargetAtTime(0.0001, t, 0.2);
+      galloping = null;
+      if (!seconds) return;
+      galloping = audio.createGain();
+      galloping.gain.setValueAtTime(0.0001, t);
+      galloping.gain.exponentialRampToValueAtTime(0.8, t + 0.6);
+      galloping.gain.setValueAtTime(0.8, t + Math.max(0.7, seconds - 0.8));
+      galloping.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(1, seconds));
+      galloping.connect(out);
+      for (let at = 0; at < seconds; at += 0.42) for (const beat of [0, 0.1, 0.2]) {
+        tone(galloping, t + at + beat, { freq: 96 + Math.random() * 18, to: 52, length: 0.09, volume: 0.3, type: "sine", attack: 0.006 });
+        noise(galloping, t + at + beat, { length: 0.05, volume: 0.12, type: "lowpass", from: 480, to: 160 });
+      }
+    })(),
     // A soft drum roll that slowly gets louder
     roll: (seconds) => effect((out, t) => {
       for (let at = 0; at < seconds; at += 0.075) {

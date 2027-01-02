@@ -171,7 +171,7 @@ const party = (() => {
   // The cutscenes that end on a title. The title stays up until the host opens the next game.
   const TITLES = {
     lift: { after: "wheel", game: "roulette", enters: JavlaGame.TIMES.tableIn, title: "Roulette" },
-    chase: { after: "roulette", game: "slots", enters: JavlaGame.TIMES.machinesIn, title: "Slots" }
+    chase: { after: "roulette", game: "race", enters: JavlaGame.TIMES.paddockIn, title: "The Derby" }
   };
   // Seconds since the host opened a game that comes in with an entrance
   const sinceOpened = (name, enters) => (state?.[name]?.round === 1 ? (now() - state[name].opens + enters) / 1000 : null);
@@ -192,14 +192,14 @@ const party = (() => {
     interludes[phase]({ people: players, clock: () => (now() - since) / 1000, opened, going: () => busy || (state?.phase === phase && state.since === since) || opened() !== null });
   }
   const SCENE_OF = { lobby: "opening", present: "auction", sold: "auction", reveal: "stage", lift: "interlude", chase: "interlude" };
-  const ONWARD = { welcome: "Bring out the wheel", wheel: "To the roulette table", lift: "Open the table", chase: "Switch on the machines", roulette: "To the slot machines", slots: "Continue the show", sold: "Call the limo", twist: "Start the auction", present: "Open the bidding", gala: "Bring out the envelopes" };
+  const ONWARD = { welcome: "Bring out the wheel", wheel: "To the roulette table", lift: "Open the table", chase: "Open the betting", roulette: "To the races", race: "Continue the show", sold: "Call the limo", twist: "Start the auction", present: "Open the bidding", gala: "Bring out the envelopes" };
   function draw(before) {
     go(SCENE_OF[state.phase] || state.phase);
     header();
     scores();
     for (const b of document.querySelectorAll(".take-host")) b.hidden = !!player(state.host)?.online;
     for (const b of document.querySelectorAll(".restart")) b.hidden = !hosting();
-    ({ lobby, welcome, wheel, roulette, slots, twist, present: auction, auction, sold: auction, limo: ride, gala, reveal, finale, lift: interlude, chase: interlude, moment, goodbye: farewell })[state.phase](before);
+    ({ lobby, welcome, wheel, roulette, race, twist, present: auction, auction, sold: auction, limo: ride, gala, reveal, finale, lift: interlude, chase: interlude, moment, goodbye: farewell })[state.phase](before);
     show("onward", state.ready);
     if (!state.ready) return;
     const atGate = state.phase === "welcome"; // here everyone sees the button, but only the host can press it
@@ -216,7 +216,7 @@ const party = (() => {
   // ---------- Points and power-ups ----------
   function scores() {
     const { phase } = state;
-    show("scores", ["wheel", "roulette", "slots"].includes(phase));
+    show("scores", ["wheel", "roulette", "race"].includes(phase));
     const status = (p) => {
       if (!p.online) return "offline";
       if (phase === "wheel" && state.wheel.order[state.wheel.turn] === p.id) return state.wheel.open ? "spinning" : "goes first";
@@ -226,15 +226,18 @@ const party = (() => {
         if (locked.includes(p.id)) return stakes[p.id] ? `bet ${stakes[p.id]}` : "sat out";
         return "betting";
       }
-      if (phase === "slots") {
-        return playing(p).toLowerCase();
+      if (phase === "race") {
+        const { results, locked, bets, run } = state.race, bet = bets[p.id];
+        if (results) return p.id in results ? change(results[p.id]) : "sat out";
+        if (bet?.amount) return `${bet.amount} on ${bet.horse + 1}`;
+        return run || locked.includes(p.id) ? "sat out" : "choosing";
       }
       return "";
     };
     $("tally").replaceChildren(...[...state.players].sort((a, b) => b.points - a.points).map((p) => {
       const li = el("li", undefined, [p.id === state.you && "me", !p.online && "away", debtOf(p) && "owes"].filter(Boolean).join(" "));
       const name = el("span", p.name, "who");
-      if (phase === "roulette") name.prepend(pin(p), " ");
+      if (["roulette", "race"].includes(phase)) name.prepend(pin(p), " ");
       if (p.mystery) { const badge = el("b", "?", "badge"); badge.title = "Holds a surprise"; name.append(" ", badge); }
       li.append(name, el("span", status(p), "doing"), el("b", signed(p.points), "points"));
       return li;
@@ -392,7 +395,7 @@ const party = (() => {
   function interlude() {
     const { phase, since } = state;
     $("interludeTitle").textContent = state.ready ? TITLES[phase].title : phase === "chase" ? "Run!" : "Going up";
-    $("interludeText").textContent = phase === "lift" ? "Next stop: the high rollers' floor." : "The roulette ball got loose. Everyone to the slots!";
+    $("interludeText").textContent = phase === "lift" ? "Next stop: the high rollers' floor." : "The roulette ball got loose. Everyone to the races!";
     if (calm.matches) return;
     titled(state);
   }
@@ -577,11 +580,12 @@ const party = (() => {
     return dot;
   };
   function betClock() {
-    const ends = scene === "roulette" && now() >= state?.roulette?.opens && state.roulette.ends;
-    if (!ends) { $("betClock").textContent = ""; return; }
-    const left = Math.max(0, Math.ceil((ends - now()) / 1000));
-    $("betClock").textContent = `${left}s to bet`;
-    $("betClock").classList.toggle("hurry", left <= 10);
+    for (const [name, clock] of [["roulette", $("betClock")], ["race", $("raceClock")]]) {
+      const ends = scene === name && now() >= state?.[name]?.opens && state[name].ends;
+      const left = ends ? Math.max(0, Math.ceil((ends - now()) / 1000)) : 0;
+      clock.textContent = ends ? `${left}s to bet` : "";
+      clock.classList.toggle("hurry", !!ends && left <= 10);
+    }
   }
   setInterval(betClock, 250);
   // While a game's first round is still coming in, its buttons wait
@@ -651,186 +655,83 @@ const party = (() => {
   $("clearBtn").onclick = () => send("clearBets");
   $("closeBetsBtn").onclick = () => send("closeBets");
 
-  // ---------- Slot machine ----------
+  // ---------- Horse racing ----------
+  // One race for the whole room. Everyone backs one horse, and the page shows who is on what.
+  const runners = horses.FIELD.map(({ name, silk }, i) => {
+    const b = el("button", undefined, "runner"), head = el("canvas");
+    b.type = "button";
+    b.style.setProperty("--silk", silk);
+    head.width = head.height = 128;
+    head.setAttribute("aria-hidden", "true");
+    horses.face(head.getContext("2d"), 64, 64, 118, i, 0);
+    const odds = el("b", undefined, "odds"), stake = el("span", undefined, "stake"), pins = el("span", undefined, "pins");
+    b.append(el("i", i + 1, "cloth-number"), head, el("span", name, "horse"), odds, pins, stake);
+    b.onclick = () => { send("back", { horse: i }); sound.tick(); };
+    $("runners").append(b);
+    return { b, odds, stake, pins, name };
+  });
   for (const value of RULES.chips) {
     const b = el("button", `+${value}`, "chip");
     b.type = "button";
-    b.setAttribute("aria-label", `Add ${value}`);
-    b.onclick = () => { send("stake", { amount: value }); sound.chip(); };
-    $("slotChips").append(b);
+    b.setAttribute("aria-label", `Bet ${value} more`);
+    b.onclick = () => { send("back", { horse: state.race.bets[state.you].horse, amount: value }); sound.chip(); };
+    $("raceChips").append(b);
   }
-  for (const [i, { name, three, two }] of [...JavlaGame.SYMBOLS.entries()].reverse()) {
-    const li = el("li");
-    const icon = el("canvas");
-    icon.width = icon.height = 96;
-    document.fonts.load("44px Anton").finally(() => {
-      const g = icon.getContext("2d");
-      g.translate(48, 48);
-      g.scale(1.9, 1.9);
-      wheels.symbol(g, i);
+  const onCourse = () => state?.race && { ...state.race, players: state.players, you: state.you, races: RULES.races, age: sinceOpened("race", JavlaGame.TIMES.paddockIn) ?? Infinity };
+  let parading = false, filmed = null;
+  function watch({ at }) { // the race itself, over the whole screen
+    if (filmed === at) return;
+    filmed = at;
+    let last = onCourse(); // the next race may open just before the picture has faded
+    derby.race({
+      canvas: $("raceShow"), clock: () => (now() - at) / 1000,
+      get: () => (state?.race?.run?.at === at ? (last = onCourse()) : last),
+      going: () => scene === "race" && !!state?.race && filmed === at && now() - at < JavlaGame.TIMES.raceRun + JavlaGame.TIMES.raceRest
     });
-    icon.setAttribute("role", "img");
-    icon.setAttribute("aria-label", name);
-    li.append(icon, el("span", `Three: ${three}\u00d7`), el("span", two === undefined ? "Two: nothing" : two ? `Two: ${two}\u00d7` : "Two: money back"));
-    $("pays").append(li);
   }
-  // What someone is up to at their machine
-  function playing(p) {
-    const { stakes, locked, spins, results, closed } = state.slots;
-    if (p.id in results) return results[p.id] ? change(results[p.id]) : "Money back";
-    if (spins[p.id]) return `Bet ${stakes[p.id]}`;
-    if (closed || locked.includes(p.id)) return "Sat out";
-    if (!p.online) return "Offline";
-    return stakes[p.id] ? `Betting ${stakes[p.id]}` : "Choosing";
-  }
-  const machines = new Map(); // player id: what their machine shows
-  function machineOf(p) {
-    let m = machines.get(p.id);
-    if (!m) {
-      const mine = p.id === state.you;
-      const start = Number(p.id.slice(1)) || 0;
-      const reels = mine ? [4, 4, 4] : [start % 5, (start + 2) % 5, (start * 3 + 1) % 5];
-      m = { reels, last: reels, hand: null, aloud: mine, canvas: mine ? $("slotCanvas") : el("canvas") };
-      if (!mine) {
-        m.li = el("li");
-        m.name = el("b");
-        m.doing = el("span");
-        m.canvas.setAttribute("aria-hidden", "true");
-        m.li.append(m.canvas, m.name, m.doing);
-      }
-      machines.set(p.id, m);
-    }
-    return m;
-  }
-  const narrow = matchMedia("(max-width: 900px)");
-  let seating = "";
-  // Your machine stands in the middle, with everyone else's to the left and right of it.
-  function seatMachines(others) {
-    const key = [narrow.matches, ...others.map((p) => p.id)].join();
-    if (key === seating) return;
-    seating = key;
-    const right = narrow.matches ? [] : others.filter((_, i) => i % 2);
-    const left = others.filter((p) => !right.includes(p));
-    others.forEach((p, i) => { machineOf(p).place = i; machineOf(p).li.style.setProperty("--place", i); });
-    for (const [row, people] of [[$("leftRow"), left], [$("rightRow"), right]]) {
-      row.replaceChildren(...people.map((p) => machineOf(p).li));
-      row.style.setProperty("--across", left.length > 2 ? 2 : 1);
-      row.style.setProperty("--down", Math.max(2, Math.ceil(left.length / (left.length > 2 ? 2 : 1))));
-    }
-  }
-  let machinesRun = false;
-  function runMachines() {
-    for (const m of machines.values()) m.still = false;
-    if (!machinesRun) (function frame() {
-      machinesRun = false;
-      if (scene !== "slots" || !state?.slots) return;
-      for (const m of machines.values()) {
-        if (m.still || !m.who) continue;
-        const age = calm.matches ? null : sinceOpened("slots", JavlaGame.TIMES.machinesIn);
-        const late = m.aloud ? 0 : 0.3 + m.place * 0.09; // one after the other
-        m.intro = age !== null && age < 5 ? { lit: Math.max(0, Math.min(1, (age - 1.5 - late) / 0.6)), walk: Math.max(0, Math.min(1, (age - 2.3 - late) / 1.1)) } : null;
-        m.still = !wheels.slots(m.canvas, m, now()) && !m.held && !m.intro;
-        machinesRun ||= !m.still;
-      }
-      if (machinesRun) requestAnimationFrame(frame);
+  function race() {
+    const { round, opens, odds, bets, locked, winners, run, results } = state.race, you = state.you;
+    entering("race", opens, race);
+    betClock();
+    const mine = bets[you], stake = mine?.amount || 0, limit = JavlaGame.raceLimit(me());
+    const isLocked = locked.includes(you), open = !run && !isLocked;
+    $("raceTitle").textContent = `Race ${round} of ${RULES.races}`;
+    $("pastWinners").replaceChildren(...winners.map((i) => { const li = el("li", `${i + 1} ${runners[i].name}`); li.style.setProperty("--silk", horses.FIELD[i].silk); return li; }));
+    runners.forEach(({ b, odds: price, stake: mark, pins, name }, i) => {
+      const backers = state.players.filter((p) => p.id !== you && bets[p.id]?.horse === i), most = backers.length > 5 ? 4 : 5;
+      price.textContent = `${odds[i]} to 1`;
+      b.disabled = !open;
+      b.setAttribute("aria-pressed", mine?.horse === i);
+      b.setAttribute("aria-label", `${name}, number ${i + 1}, ${odds[i]} to 1`);
+      b.classList.toggle("hit", !!run?.landed && run.order[0] === i);
+      b.title = backers.map((p) => `${p.name}: ${bets[p.id].amount || "picking"}`).join(", ");
+      mark.textContent = mine?.horse === i && stake ? stake : "";
+      pins.replaceChildren(...backers.slice(0, most).map(pin), ...(backers.length > most ? [el("i", `+${backers.length - most}`, "pin more")] : []));
+    });
+    [...$("raceChips").children].forEach((b, i) => { b.disabled = !open || !mine || stake + RULES.chips[i] > limit; });
+    const left = state.players.filter((p) => p.online && !locked.includes(p.id));
+    const won = results?.[you], on = mine && runners[mine.horse].name;
+    $("raceNote").textContent = run?.landed ? `${runners[run.order[0]].name} won. ${won === undefined ? "You sat this one out." : won > 0 ? `You won ${won}.` : `You lost ${-won}.`}`
+      : run ? "And they're off!"
+      : isLocked ? `${stake ? `${stake} on ${on}. ` : "You're sitting this one out. "}Waiting for ${left.length === 1 ? left[0].name : `${left.length} people`}.`
+      : !mine ? "Pick a horse."
+      : !stake ? `Now put chips on ${on}. You can bet up to ${limit}.`
+      : `If ${on} wins, you get ${stake * odds[mine.horse]}.${stake > spendable(me()) ? ` Lose and you'll be ${debtOf(me()) ? "deeper " : ""}in debt.` : ""}`;
+    show("raceLockBtn", open);
+    $("raceLockBtn").textContent = stake ? `Lock in ${stake}` : "Sit this one out";
+    show("raceClearBtn", open && stake);
+    show("raceGoBtn", hosting() && isLocked && !run);
+    if (run && now() - run.at < JavlaGame.TIMES.raceRun + JavlaGame.TIMES.raceRest - 400) watch(run);
+    if (!parading) (function frame() {
+      parading = scene === "race" && !!state?.race;
+      if (!parading) return;
+      if ($("raceShow").hidden || !state.race.run) derby.paddock($("paddock"), onCourse(), now()); // nobody sees it behind the race
+      requestAnimationFrame(frame);
     })();
   }
-  const redrawMachines = () => { if (scene === "slots" && state?.slots) { seatMachines(state.players.filter((p) => p.id !== state.you)); runMachines(); } };
-  addEventListener("resize", redrawMachines);
-  document.fonts.load("25px Anton").finally(redrawMachines);
-
-  function slots(before) {
-    const { round, stakes, locked, spins, reels, results, closed, opens } = state.slots;
-    entering("slots", opens, slots);
-    const you = state.you;
-    const stake = stakes[you] || 0;
-    const open = !closed && !locked.includes(you);
-    const limit = JavlaGame.slotLimit(me());
-    $("slotRound").textContent = `Slots: round ${round} of ${RULES.slotRounds}`;
-    [...$("slotChips").children].forEach((b, i) => { b.disabled = !open || stake + RULES.chips[i] > limit; });
-
-    if (machines.you !== you) { machines.clear(); machines.you = you; seating = ""; } // a different game
-    const others = state.players.filter((p) => p.id !== you);
-    for (const id of machines.keys()) if (!player(id)) machines.delete(id);
-    seatMachines(others);
-    for (const p of state.players) {
-      const m = machineOf(p);
-      const spin = spins[p.id] || null;
-      if (spin && m.spin?.at !== spin.at) Object.assign(m, { last: m.reels, reels: reels[p.id] });
-      m.spin = spin;
-      m.won = results[p.id] ?? 0;
-      const doing = playing(p);
-      m.who = p;
-      m.mood = p.online && !closed && !locked.includes(p.id) ? "in" : "out";
-      m.screen = (m.won > 0 ? `WIN ${m.won}` : p.id === you && doing === "Choosing" ? "PLACE YOUR BET" : doing).toUpperCase();
-      if (!m.li) continue;
-      m.name.textContent = p.name;
-      m.doing.textContent = doing;
-      m.li.className = !p.online ? "away" : m.won > 0 ? "won" : m.won < 0 ? "lost" : "";
-    }
-
-    const waiting = state.players.filter((p) => !closed && p.online && !locked.includes(p.id));
-    const wait = !waiting.length ? "" : ` Waiting for ${waiting.length === 1 ? waiting[0].name : `${waiting.length} people`}.`;
-    let note;
-    if (you in results) {
-      const won = results[you];
-      note = `You ${won > 0 ? `won ${won}` : won < 0 ? `lost ${-won}` : "got the money back"}.${wait}`;
-      if (before?.slots?.spins[you] && !(you in before.slots.results) && won) (won > 0 ? sound.win : sound.lose)();
-    } else if (spins[you]) note = `${stake} on the line\u2026`;
-    else if (!open) note = `You sat this one out.${wait}`;
-    else if (stake > spendable(me())) note = `Pull the lever or use the button. Lose and you'll be ${debtOf(me()) ? "deeper " : ""}in debt.`;
-    else note = stake ? "Pull the lever or use the button." : `Put chips in. You can bet up to ${limit}.`;
-    $("slotNote").textContent = note;
-    show("pullBtn", open);
-    $("pullBtn").textContent = stake ? `Bet ${stake} and pull` : "Sit this one out";
-    show("clearStakeBtn", open && stake);
-    show("closeSlotsBtn", hosting() && !open && waiting.length);
-    $("lever").classList.toggle("grab", open);
-    runMachines();
-  }
-  $("pullBtn").onclick = () => send("pull");
-
-  // Drag the lever down. It catches near the bottom, and springs back when you let go.
-  let haul = null;
-  const mineNow = () => machines.get(state?.you);
-  $("lever").onpointerdown = (e) => {
-    const m = mineNow();
-    if (busy || haul || e.button || !m || !$("lever").classList.contains("grab")) return;
-    $("lever").setPointerCapture(e.pointerId);
-    haul = { id: e.pointerId, y: e.clientY, from: m.hand || 0 };
-    m.held = true;
-    runMachines();
-  };
-  $("lever").onpointermove = (e) => {
-    const m = mineNow();
-    if (haul?.id !== e.pointerId || !m) return;
-    const travel = ($("slotCanvas").clientWidth / wheels.SLOT.wide) * (wheels.LEVER.down - wheels.LEVER.up);
-    m.hand = Math.min(1, Math.max(0, haul.from + (e.clientY - haul.y) / travel));
-    if (m.hand < 0.85 || haul.done || state?.phase !== "slots") return;
-    haul.done = true;
-    sound.lever();
-    if (state.slots.stakes[state.you]) { send("pull"); return; }
-    $("slotNote").textContent = "It's empty. Put some chips in first, or sit this one out.";
-  };
-  $("lever").onpointerup = $("lever").onpointercancel = (e) => {
-    if (haul?.id !== e.pointerId) return;
-    haul = null;
-    const m = mineNow();
-    if (!m) return;
-    const from = m.hand || 0, start = performance.now();
-    (function back() {
-      if (haul) return; // grabbed again on the way up
-      const t = Math.min(1, (performance.now() - start) / 350);
-      m.hand = from * (1 - t) ** 3;
-      if (t < 1) return requestAnimationFrame(back);
-      const ran = m.spin ? now() - m.spin.at : Infinity;
-      if (ran < 1000) return setTimeout(back, 1000 - ran); // the pull was yours: don't replay it
-      m.hand = null;
-      m.held = false;
-    })();
-  };
-  $("clearStakeBtn").onclick = () => send("clearStake");
-  $("closeSlotsBtn").onclick = () => send("closeSlots");
+  $("raceLockBtn").onclick = () => send("lock");
+  $("raceClearBtn").onclick = () => send("clearBets");
+  $("raceGoBtn").onclick = () => send("closeBets");
 
   // ---------- The auction ----------
   // Bids are anonymous: the lobby server only tells the highest bidder that it's them.
@@ -991,7 +892,7 @@ const party = (() => {
     const { name, description, penalty, prop } = state.categories[index];
     premiere.award({
       canvas: $("awardShow"), get: onStage, award: { name, description, penalty, prop, number: index + 1, of: state.categories.length }, clock: () => (now() - at) / 1000,
-      opened: () => (state.award.openedAt ? (now() - state.award.openedAt) / 1000 : null), going: () => state?.phase === "reveal" && state.award.at === at
+      opened: () => (state?.award?.openedAt ? (now() - state.award.openedAt) / 1000 : null), going: () => state?.phase === "reveal" && state.award.at === at
     });
   }
   function reveal() {
@@ -1094,7 +995,7 @@ const party = (() => {
   addEventListener("resize", () => {
     if (!state || busy) return;
     if (scene === "stage") paint(state.award.opened ? state.categories[state.award.index].result.winner || "Nobody" : "");
-    else if (["wheel", "roulette", "slots"].includes(scene)) ({ wheel, roulette, slots })[scene](state);
+    else if (["wheel", "roulette", "race"].includes(scene)) ({ wheel, roulette, race })[scene](state);
   });
 
   // Someone who was already in goes straight back to their seat.

@@ -38,7 +38,7 @@ const onward = (s) => {
   }
   if (!["lift", "chase"].includes(s.game.phase)) return;
   Game.act(s.game, s.host, { do: "onward" }, s.now); // these end on a title, which the host takes down
-  s.now = (s.game.roulette?.opens > s.now ? s.game.roulette : s.game.slots).opens;
+  s.now = (s.game.roulette?.opens > s.now ? s.game.roulette : s.game.race).opens;
 };
 // The intro plays out and the host brings out the wheel
 const toWheel = (s) => { Game.tick(s.game, (s.now = s.game.timer.at)); Game.act(s.game, s.host, { do: "onward" }, s.now); };
@@ -181,11 +181,11 @@ test("roulette runs its rounds, pays correctly and allows debt up to the limit",
     Game.tick(s.game, (s.now += TIMES.rouletteRest));
   }
   onward(s);
-  assert.equal(s.game.phase, "slots");
-  refused(() => Game.act(s.game, a.id, { do: "pull" }, s.now - 1), /aren't on/);
-  for (let i = 0; i < RULES.slotRounds; i++) {
-    Game.act(s.game, a.id, { do: "closeSlots" }, s.now);
-    Game.tick(s.game, (s.now += TIMES.slotsRest));
+  assert.equal(s.game.phase, "race");
+  refused(() => Game.act(s.game, a.id, { do: "back", horse: 1 }, s.now - 1), /isn't open/);
+  for (let i = 0; i < RULES.races; i++) {
+    Game.act(s.game, a.id, { do: "closeBets" }, s.now);
+    Game.tick(s.game, (s.now += TIMES.raceRun + TIMES.raceRest));
   }
   Game.act(s.game, s.host, { do: "onward" }, s.now);
   assert.equal(s.game.phase, "twist");
@@ -226,74 +226,74 @@ test("roulette: the betting clock spins one number for the whole table, and chip
   assert.equal(a.points - before, Game.RED.has(x.spin.number) ? 50 : -50);
 });
 
-test("slots: sit out, play on in debt, and get paid what the reels say", () => {
-  const s = lobby(3);
-  s.game.phase = "slots";
-  s.game.slots = { round: 1, opens: 0, stakes: {}, locked: {}, spins: {}, reels: {}, results: {}, closed: false };
-  const [a, b, c] = s.game.players;
-  Object.assign(a, { points: RULES.slotMin * 4 });
-  Object.assign(b, { points: -100 });
-  c.points = 0;
-  const act = (p, message) => Game.act(s.game, p.id, message, s.now);
-  act(a, { do: "stake", amount: RULES.slotMin * 4 });
-  refused(() => act(a, { do: "stake", amount: 1 }), /up to 2000/);
-  act(b, { do: "stake", amount: RULES.slotMin });
-  refused(() => act(b, { do: "stake", amount: 5 }), /up to 500/);
-  refused(() => act(b, { do: "stake", amount: -5 }), /isn't a bet/);
-  act(a, { do: "pull" });
-  const { reels, spins } = s.game.slots;
-  assert.ok(spins[a.id], "a machine starts the moment its lever is pulled");
-  refused(() => act(a, { do: "stake", amount: 50 }), /already played/);
-  refused(() => act(a, { do: "pull" }), /already played/);
-  assert.equal(a.points, 2000, "points must not change before the reels stop");
-  s.now += 1000;
-  act(b, { do: "pull" });
-  Game.tick(s.game, (s.now += TIMES.slotsSpin - 1000));
-  assert.equal(a.points, 2000 + 2000 * Game.slotPays(reels[a.id]));
-  assert.equal(b.points, -100, "the second machine is still running");
-  Game.tick(s.game, (s.now += 1000));
-  assert.equal(b.points, -100 + 500 * Game.slotPays(reels[b.id]));
-  Game.tick(s.game, (s.now += TIMES.slotsRest * 2));
-  assert.equal(s.game.slots.round, 1, "the round waits for the last player");
-  act(c, { do: "pull" });
-  assert.deepEqual(Object.keys(reels), [a.id, b.id]);
-  assert.equal(c.points, 0);
-  Game.tick(s.game, (s.now += TIMES.slotsRest));
-  assert.equal(s.game.slots.round, 2);
+// Skips to the first race, with the betting open
+function toRaces(count, points = []) {
+  const s = lobby(count);
+  s.game.phase = "roulette";
+  s.game.roulette = { round: RULES.rounds };
+  s.game.ready = true;
+  s.game.players.forEach((p, i) => { p.points = points[i] ?? RULES.startPoints; });
+  onward(s);
+  return { ...s, act: (p, message) => Game.act(s.game, p.id, message, s.now), get now() { return s.now; }, set now(at) { s.now = at; } };
+}
+
+test("races: one horse each, the same race for all, and the winner pays its odds", () => {
+  const s = toRaces(4, [2000, -100, 0, 300]), [a, b, c, d] = s.game.players, { act } = s;
+  refused(() => act(a, { do: "back", horse: 6, amount: 50 }), /isn't running/);
+  refused(() => act(a, { do: "back", horse: 1, amount: -5 }), /isn't a bet/);
+  act(a, { do: "back", horse: 0, amount: 1500 });
+  act(a, { do: "back", horse: 3, amount: 500 }); // everything moves to the other horse
+  assert.deepEqual(s.game.race.bets[a.id], { horse: 3, amount: 2000 });
+  refused(() => act(a, { do: "back", horse: 3, amount: 1 }), /up to 2000/);
+  act(b, { do: "back", horse: 1, amount: RULES.raceMin }); // even in debt
+  refused(() => act(b, { do: "back", horse: 1, amount: 5 }), /up to 500/);
+  act(d, { do: "back", horse: 2 }); // picked one, but never bet on it
+  for (const p of [a, b, c]) act(p, { do: "lock" });
+  refused(() => act(a, { do: "back", horse: 3 }), /locked in/);
+  refused(() => act(a, { do: "clearBets" }), /locked in/);
+  assert.equal(s.game.race.run, null);
+  act(d, { do: "lock" });
+  const { run, odds } = s.game.race;
+  assert.deepEqual([...run.order].sort(), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual([...odds].sort((x, y) => x - y), RULES.odds);
+  refused(() => act(d, { do: "back", horse: 1 }), /closed/);
+  Game.tick(s.game, (s.now += TIMES.raceRun - 1));
+  assert.equal(a.points, 2000, "points must not change before the finish");
+  Game.tick(s.game, (s.now += 1));
+  const [first] = run.order;
+  assert.equal(a.points, first === 3 ? 2000 + 2000 * odds[3] : 0);
+  assert.equal(b.points, first === 1 ? -100 + 500 * odds[1] : -600);
+  assert.deepEqual([c.points, d.points, Object.keys(s.game.race.results)], [0, 300, [a.id, b.id]]);
+  Game.tick(s.game, (s.now += TIMES.raceRest));
+  assert.deepEqual([s.game.race.round, s.game.race.winners, s.game.race.bets], [2, [first], {}]);
 });
 
-test("slots: the host can move on, unplayed bets come back, and leavers don't hold up the round", () => {
-  const s = lobby(3);
-  s.game.phase = "slots";
-  s.game.slots = { round: 1, opens: 0, stakes: {}, locked: {}, spins: {}, reels: {}, results: {}, closed: false };
-  const [a, b, c] = s.game.players;
-  const act = (p, message) => Game.act(s.game, p.id, message, s.now);
-  act(a, { do: "stake", amount: 100 });
-  act(a, { do: "pull" });
-  act(b, { do: "stake", amount: 100 });
-  refused(() => act(b, { do: "closeSlots" }), /Only the host/);
-  act(a, { do: "closeSlots" });
-  refused(() => act(b, { do: "pull" }), /already played/);
-  assert.equal(s.game.slots.stakes[b.id], undefined);
-  Game.tick(s.game, (s.now += TIMES.slotsSpin));
-  assert.equal(b.points, RULES.startPoints);
-  Game.tick(s.game, (s.now += TIMES.slotsRest));
-  assert.equal(s.game.slots.round, 2);
-  act(a, { do: "pull" });
-  act(b, { do: "pull" });
-  assert.equal(s.game.timer, null);
+test("races: the clock or the host starts them, leavers don't hold them up, and the last one waits for the host", () => {
+  const s = toRaces(3), [a, b, c] = s.game.players, { act } = s;
+  act(b, { do: "back", horse: 2, amount: 100 });
+  refused(() => act(b, { do: "closeBets" }), /Only the host/);
+  act(b, { do: "clearBets" });
+  Game.tick(s.game, (s.now = s.game.timer.at));
+  assert.ok(s.game.race.run, "betting time is over");
+  refused(() => act(a, { do: "closeBets" }), /Not yet/);
+  Game.tick(s.game, (s.now += TIMES.raceRun + TIMES.raceRest));
+  act(a, { do: "lock" });
+  act(b, { do: "lock" });
   Game.setOnline(s.game, c.id, false, s.now);
-  Game.tick(s.game, (s.now += TIMES.slotsRest));
-  assert.equal(s.game.slots.round, 3);
+  assert.ok(s.game.race.run);
+  assert.equal(Game.view(s.game, b.id, s.now).race.run.seed, s.game.race.run.seed);
+  Game.tick(s.game, (s.now += TIMES.raceRun + TIMES.raceRest));
+  act(a, { do: "closeBets" });
+  Game.tick(s.game, (s.now += TIMES.raceRun + TIMES.raceRest));
+  assert.deepEqual([s.game.phase, s.game.ready, s.game.race.round], ["race", true, 3]);
+  assert.equal(b.points, RULES.startPoints);
 });
 
-test("slot payouts", () => {
-  const pays = (...reels) => Game.slotPays(reels);
-  assert.deepEqual([pays(4, 4, 4), pays(0, 0, 0), pays(4, 0, 4), pays(1, 1, 0), pays(0, 0, 3), pays(0, 1, 2)], [76, 5, 1, 0, -1, -1]);
-  let back = 0; // what comes back on average for each point put in
-  const share = Game.SYMBOLS.map((x) => x.count / 20);
-  for (let a = 0; a < 5; a++) for (let b = 0; b < 5; b++) for (let c = 0; c < 5; c++) back += share[a] * share[b] * share[c] * (1 + pays(a, b, c));
-  assert.ok(back > 0.95 && back < 1.15, `returns ${back}`);
+test("a horse wins about as often as its odds say", () => {
+  const wins = [0, 0, 0, 0, 0, 0], races = 6000;
+  for (let i = 0; i < races; i++) wins[Game.runRace(RULES.odds)[0]]++;
+  const chances = RULES.odds.map((o) => 1 / (o + 1)), total = chances.reduce((a, b) => a + b);
+  wins.forEach((n, i) => assert.ok(Math.abs(n / races - chances[i] / total) < 0.035, `horse at ${RULES.odds[i]} to 1 won ${n}`));
 });
 
 test("the highest bid takes the award, and an outbid bidder gets their points back at once", () => {
