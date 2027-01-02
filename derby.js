@@ -12,7 +12,7 @@ const derby = (() => {
   const part = (t, from, long) => smooth(clamp((t - from) / long));
   const rnd = (seed, q) => Math.abs(Math.sin(seed * 12.9898 + q * 78.233) * 43758.5453) % 1;
   const signed = (n) => (n > 0 ? `+${n}` : `\u2212${-n}`);
-  const OFF = 1.6, FINISH = 12.3, CIRCLE = 15, END = 21.6; // seconds: gates open, the winner's nose, the winner's circle, the fade
+  const OFF = 1.6, FINISH = 42.3, CIRCLE = FINISH + 2.7, END = CIRCLE + 6.6; // seconds: gates open, the winner's nose, the winner's circle, the fade
 
   // ---------- Scenery ----------
   function palm(g, x, y, s, lean = 1) {
@@ -98,6 +98,22 @@ const derby = (() => {
       for (const [a, b] of [[0, -0.96], [0.14, -0.92], [0, -0.87]]) g.lineTo(fx + a * s, y + b * s);
       g.fill();
     }
+  }
+  function screen(g, x, y, s, leader, t) { // the big screen on the infield, showing who is in front
+    const wide = s * 1.35, high = s * 0.72, top = y - s * 1.0;
+    g.fillStyle = "#1d0b2e";
+    for (const k of [0.2, 0.76]) g.fillRect(x + wide * k, y - s * 0.34, s * 0.05, s * 0.34);
+    g.beginPath(); g.roundRect(x, top, wide, high, s * 0.04); g.fill();
+    g.lineWidth = s * 0.025;
+    g.strokeStyle = "#d99a4e";
+    g.stroke();
+    g.fillStyle = FIELD[leader].silk;
+    g.globalAlpha = 0.55;
+    g.fillRect(x + s * 0.05, top + s * 0.05, wide - s * 0.1, high - s * 0.1);
+    g.globalAlpha = 1;
+    horses.face(g, x + s * 0.4, top + high * 0.5, s * 0.62, leader, t);
+    label(g, "1ST", x + wide * 0.74, top + high * 0.3, s * 0.15, "#fff0dc");
+    plate(g, x + wide * 0.74, top + high * 0.65, s * 0.24, leader);
   }
   function nearRail(g, w, h, shift) { // white, at our side of the track
     const y = h * (NEAR - 0.045), gap = h * 0.36;
@@ -256,7 +272,7 @@ const derby = (() => {
   const PACE = 4.3; // horse heights a second
   // Time slows down as they reach the line
   const slow = (t) => { // the race's own clock at t
-    const at = 10.9, out = 12.9, rate = 0.42, ramp = 0.5;
+    const at = FINISH - 1.4, out = FINISH + 0.6, rate = 0.42, ramp = 0.5;
     const ramped = (x) => (x <= 0 ? 0 : x >= ramp ? x - ramp / 2 : (x * x) / (2 * ramp));
     return t - (1 - rate) * (ramped(t - at) - ramped(t - out));
   };
@@ -269,9 +285,15 @@ const derby = (() => {
     const plan = { D, runners: [] };
     order.forEach((horse, place) => {
       if (place) late += (place === 1 ? 0.045 : 0.07) + rnd(seed, place * 3) * (place === 1 ? 0.06 : 0.13);
-      plan.runners[horse] = { place, over: end + late, kick: (rnd(seed, 20 + horse) - 0.5) * 2 - (place ? 0 : 0.45), // the winner tends to come from behind
-        a: rnd(seed, 30 + horse) * TURN, b: rnd(seed, 40 + horse) * TURN, c: 0.6 + rnd(seed, 50 + horse) * 0.5 };
+      plan.runners[horse] = { place, over: end + late, a: rnd(seed, 30 + horse) * TURN, b: rnd(seed, 40 + horse) * TURN, c: 0.8 + rnd(seed, 50 + horse) * 0.45 };
     });
+    // Who is in front when, so the picture can call it. A lead has to last a moment to count
+    plan.calls = [];
+    for (let t = OFF + 3, front = null, since = 0; t < FINISH - 0.3; t += 0.1) {
+      const far = plan.runners.map((r) => distance(plan, r, t)), first = far.indexOf(Math.max(...far));
+      if (first !== front) { front = first; since = t; }
+      if (t - since >= 0.25 && plan.calls.at(-1)?.horse !== front) plan.calls.push({ at: t, horse: front });
+    }
     plans.clear();
     plans.set(key, plan);
     return plan;
@@ -281,13 +303,15 @@ const derby = (() => {
     const s = slow(t) - OFF;
     if (s <= 0) return 0;
     const base = (x) => (x < 0.7 ? (x * x) / 1.4 : x - 0.35), u = s / r.over;
-    const wander = u < 1 ? Math.sin(Math.PI * u) ** 1.2 * 1.1 * (r.kick * 1.15 + Math.sin(u * 9 * r.c + r.a) * 1.05 + Math.sin(u * 15 * r.c + r.b) * 0.35) : 0;
+    // They surge and fade the whole way round, so the lead keeps changing hands, right up to the last seconds
+    const loose = part(s, 0.4, 3.5) * (1 - part(s, r.over - 3.6, 3.6));
+    const wander = loose * (Math.sin(s * 0.62 * r.c + r.a) * 1.15 + Math.sin(s * 1.25 * r.c + r.b) * 0.6);
     return Math.max(0, (base(s) / base(r.over)) * D + wander);
   }
   const middle = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 
   function race({ canvas, get, clock, going }) {
-    const sounds = [[OFF - 0.15, () => sound.bell?.()], [OFF, () => sound.gallop?.(CIRCLE - OFF - 1)], [OFF + 0.2, () => sound.crowd(4, 0)], [9, () => sound.crowd(5.6, 0)], [CIRCLE + 0.5, sound.fanfare], [CIRCLE + 1, () => { const won = get().results?.[get().you]; if (won > 0) sound.chips(24); else if (won < 0) sound.lose(); }]];
+    const sounds = [[OFF - 0.15, () => sound.bell?.()], [OFF, () => sound.gallop?.(CIRCLE - OFF - 1)], [OFF + 0.2, () => sound.crowd(4, 0)], [FINISH / 2, () => sound.crowd(4, 0)], [FINISH - 5, () => sound.crowd(7.5, 0)], [CIRCLE + 0.5, sound.fanfare], [CIRCLE + 1, () => { const won = get().results?.[get().you]; if (won > 0) sound.chips(24); else if (won < 0) sound.lose(); }]];
     let last = null, strip = [];
     run(canvas, {
       clock, going, sounds, hall: "course",
@@ -298,11 +322,12 @@ const derby = (() => {
         if (!last) return;
         const real = clock(), t = calm.matches ? (last.run.landed ? CIRCLE + 3 : FINISH) : real;
         const circle = last.run.landed ? part(t, CIRCLE, 0.7) : 0;
-        if (circle < 1) track(g, w, h, Math.min(t, calm.matches ? 99 : 17));
+        if (circle < 1) track(g, w, h, Math.min(t, calm.matches ? 99 : CIRCLE + 2));
         if (circle) { g.globalAlpha = circle; winners(g, w, h, t, hall); g.globalAlpha = 1; }
       }
     });
 
+    function title() { return last.races > 1 ? `RACE ${last.round} OF ${last.races}` : "THE J\u00c4VLA DERBY"; }
     function track(g, w, h, t) {
       const { players, bets, you, run, odds } = last, plan = planOf(run), { D } = plan;
       const upright = w < h, size = Math.min(h * 0.205, w * (upright ? 0.27 : 0.15)), spread = Math.min(1, w / (size * 8.5));
@@ -314,7 +339,11 @@ const derby = (() => {
       const step = w + h * 1.2; // the stand, then a palm or two, over and over
       for (let k = Math.floor((shift * 0.28) / step) - 1; k < (shift * 0.28 + w) / step + 1; k++) {
         const x = k * step - shift * 0.28;
-        if (x > -step && x < w + h) { stand(g, x + w * 0.1, h * LAWN + 1, h * 0.27); palm(g, x + w * 0.1 + h * 0.95, h * 0.53, h * 0.35, k % 2 ? 1 : -1); }
+        if (x > -step && x < w + h) {
+          if (k % 2) screen(g, x + w * 0.1 + h * 0.3, h * LAWN + 1, h * 0.3, far.indexOf(lead), t);
+          else stand(g, x + w * 0.1, h * LAWN + 1, h * 0.27);
+          palm(g, x + w * 0.1 + h * 0.95, h * 0.53, h * 0.35, k % 2 ? 1 : -1);
+        }
       }
       turf(g, w, h, shift);
       farRail(g, w, h, shift * 0.9);
@@ -435,7 +464,7 @@ const derby = (() => {
       g.fillStyle = linear(g, 0, h * 0.9, 0, h, ["#3a1040", "#1a0826"]);
       g.fillRect(0, h * (NEAR + 0.025), w, h);
       const order = plan.runners.map((r, i) => i).sort((a, b) => (t > FINISH ? plan.runners[a].place - plan.runners[b].place : far[b] - far[a]));
-      const rest = seats(w, h, players), near = part(t, 8, 4);
+      const rest = seats(w, h, players), near = 0.45 * part(t, OFF + 1, 3) + 0.55 * part(t, FINISH - 8, 5);
       players.forEach((p, i) => {
         const [sx, y, tall] = rest[i], x = w / 2 + (sx - w / 2) * Math.min(1, (w - tall * 0.8) / (Math.abs(rest[0][0] - w / 2) * 2 + 1)), bet = bets[p.id], rank = bet?.amount ? order.indexOf(bet.horse) : 9;
         const keen = rank === 0 ? 1 : rank < 3 ? 0.5 : 0, hop = near * keen;
@@ -448,10 +477,10 @@ const derby = (() => {
       g.fillRect(0, h * 0.95, w, h * 0.05);
       g.fillStyle = "#d99a4e";
       g.fillRect(0, h * 0.95, w, h * 0.008);
-      hud(g, w, h, t, order, clamp(lead / D), mine, upright);
+      hud(g, w, h, t, order, clamp(lead / D), mine, upright, plan.calls);
     }
 
-    function hud(g, w, h, t, order, along, mine, upright) {
+    function hud(g, w, h, t, order, along, mine, upright, calls) {
       const k = part(t, 0.2, 0.6), s = upright ? w * 0.082 : Math.min(h * 0.05, w * 0.035), gap = s * 1.22, x0 = upright ? (w - gap * 5) / 2 : s * 1.2, y0 = upright ? h * 0.09 : h * 0.07;
       g.globalAlpha = k;
       if (strip.length !== 6) strip = order.map((_, i) => order.indexOf(i));
@@ -470,8 +499,10 @@ const derby = (() => {
       g.beginPath(); g.roundRect(bx, by, bw, s * 0.2, s * 0.1); g.fill();
       g.fillStyle = "#ffcb72";
       g.beginPath(); g.roundRect(bx, by, Math.max(s * 0.2, bw * along), s * 0.2, s * 0.1); g.fill();
-      const text = t < OFF ? `RACE ${last.round} OF ${last.races}` : t < OFF + 1.6 ? "AND THEY'RE OFF!" : along > 0.72 && t < FINISH ? "FINAL STRETCH" : t >= FINISH + 0.15 ? `${FIELD[order[0]].name.toUpperCase()} TAKES IT!` : "";
-      if (text) upright ? label(g, text, w / 2, h * 0.195, Math.min(w * 0.085, h * 0.05), "#ffdf9f") : label(g, text, w / 2 + w * 0.08, h * 0.09, Math.min(h * 0.062, w * 0.035), "#ffdf9f");
+      const call = calls.findLast((c) => c.at <= t), stretch = FINISH - 9;
+      const text = t < OFF ? title() : t < OFF + 1.6 ? "AND THEY'RE OFF!" : t >= FINISH + 0.15 ? `${FIELD[order[0]].name.toUpperCase()} TAKES IT!`
+        : t > stretch && t < stretch + 1.8 ? "FINAL STRETCH!" : t > FINISH / 2 && t < FINISH / 2 + 1.5 ? "HALFWAY THERE!" : call && t < FINISH - 0.4 ? `${FIELD[call.horse].name.toUpperCase()} IN FRONT` : "";
+      if (text) upright ? label(g, text, w / 2, h * 0.195, Math.min(w * 0.085, h * 0.05), "#ffdf9f") : label(g, text, w / 2 + w * 0.12, h * 0.09, Math.min(h * 0.062, w * 0.035), "#ffdf9f");
       g.globalAlpha = 1;
     }
 
@@ -531,7 +562,7 @@ const derby = (() => {
 
       // The name in lights, the odds, and how you did
       const fs = Math.min(h * 0.105, (w * (upright ? 1.3 : 1.15)) / name.length);
-      badge(g, `RACE ${last.round} OF ${last.races}`, x, h * 0.062, h * 0.022, clamp(since / 0.4));
+      badge(g, title(), x, h * 0.062, h * 0.022, clamp(since / 0.4));
       plate(g, x - (name.length * fs * 0.25 + fs * 0.75), h * 0.155, fs * 0.9, first);
       neon(g, x + fs * 0.4, h * 0.155, fs, name.toUpperCase(), since - 0.15);
       words(g, `Paid ${odds[first]} to 1`, x, h * 0.155 + fs * 0.86, Math.max(h * 0.026, fs * 0.32), w * 0.9, "#ffdf9f");

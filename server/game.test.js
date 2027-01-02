@@ -265,10 +265,14 @@ test("races: one horse each, the same race for all, and the winner pays its odds
   assert.equal(b.points, first === 1 ? -100 + 500 * odds[1] : -600);
   assert.deepEqual([c.points, d.points, Object.keys(s.game.race.results)], [0, 300, [a.id, b.id]]);
   Game.tick(s.game, (s.now += TIMES.raceRest));
-  assert.deepEqual([s.game.race.round, s.game.race.winners, s.game.race.bets], [2, [first], {}]);
+  assert.deepEqual([s.game.race.round, s.game.race.winners, s.game.race.bets], [1, [first], { [a.id]: { horse: 3, amount: 2000 }, [b.id]: { horse: 1, amount: RULES.raceMin } }]);
+  assert.ok(s.game.ready, "one race, then the host moves the show on");
 });
 
-test("races: the clock or the host starts them, leavers don't hold them up, and the last one waits for the host", () => {
+test("races: the clock or the host starts them, leavers don't hold them up, and the last one waits for the host", (t) => {
+  const usual = RULES.races;
+  RULES.races = 3; // the rules can still hold a longer race day
+  t.after(() => { RULES.races = usual; });
   const s = toRaces(3), [a, b, c] = s.game.players, { act } = s;
   act(b, { do: "back", horse: 2, amount: 100 });
   refused(() => act(b, { do: "closeBets" }), /Only the host/);
@@ -364,6 +368,7 @@ test("steal takes over the top bid at the old bidder's cost, during the bidding 
     if (after) close(s); else s.now = s.game.timer.at - 1000;
     Game.act(s.game, s.ids[2], { do: "steal" }, s.now);
     if (!after) assert.equal(s.game.timer.at, s.now + TIMES.lastCall, "a steal leaves time to answer it");
+    assert.deepEqual(Game.view(s.game, s.ids[0], s.now).news, { power: "steal", n: 1 }, "everyone hears about it, but not who did it");
     refused(() => Game.act(s.game, s.ids[2], { do: "steal" }, s.now), /don't have/);
     const r = result(s);
     assert.deepEqual([r.winner, r.stolen], ["Player 3", true]);
@@ -411,6 +416,7 @@ test("clear debt works on anyone in debt, once", () => {
   Game.act(s.game, s.ids[0], { do: "clearDebt", id: s.ids[1] }, s.now);
   assert.equal(s.game.players[1].points, 0);
   assert.equal(s.game.players[0].power, null);
+  assert.deepEqual(Game.view(s.game, s.ids[1], s.now).news, { power: "clear", by: s.ids[0], on: s.ids[1], n: 1 }, "everyone hears about it");
 });
 
 test("people who drop out can come back", () => {
