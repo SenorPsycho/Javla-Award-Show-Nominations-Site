@@ -17,7 +17,7 @@ globalThis.JavlaGame = (() => {
     raise: 50, // the least a bid must add to the one before
     looks: 15 // how many colours, and how many hats, there are to pick from (see characters.js)
   };
-  const TIMES = { welcome: 17000, wheelSpin: 6500, wheelRest: 3500, lift: 9400, chase: 8800, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, slotsSpin: 5500, slotsRest: 4500, twist: 21500, auction: 25000, lastCall: 8000, sold: 6500, limo: 11600, speech: 75000, momentIntro: 10500 };
+  const TIMES = { countdown: 3650, welcome: 17000, wheelSpin: 6500, wheelRest: 3500, lift: 9400, chase: 8800, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, slotsSpin: 5500, slotsRest: 4500, twist: 21500, auction: 25000, lastCall: 8000, sold: 6500, limo: 11600, speech: 75000, momentIntro: 10500 };
   const VERSION = 5; // raise this when a change makes a show that is already running unreadable
   const POWERS = ["clear", "steal"];
   const MOVES = ["raise", "bow", "cry", "moo"]; // what a winner can do on stage
@@ -122,8 +122,8 @@ globalThis.JavlaGame = (() => {
     game.mystery = shuffle([...POWERS]);
     game.phase = "welcome";
     game.ready = false;
-    game.since = now;
-    game.timer = { at: now + TIMES.welcome, next: "wheel" };
+    game.since = now + TIMES.countdown; // 3, 2, 1, GO, then the car
+    game.timer = { at: game.since + TIMES.welcome, next: "wheel" };
   }
   function startWheel(game) {
     game.phase = "wheel";

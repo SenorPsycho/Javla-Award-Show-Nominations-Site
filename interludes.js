@@ -5,18 +5,21 @@ const interludes = (() => {
   const { linear, glow, room, sheet, fit } = casino.tools;
   const { clamp, smooth } = extraction.tools;
   const TURN = Math.PI * 2;
+  const ease = (t) => 1 - (1 - t) ** 3;
   const STRUT = 3.2, RIDE = 6.5, END = 9.2; // seconds: when each shot ends
   const TOP = 37; // the high rollers' floor
 
   // Runs one cutscene on the full screen canvas. paint gets the drawing tools, the size and the time.
   // cuts are the times of a quick dip to black.
-  function film({ clock, going, seconds, cuts, paint, done = () => {} }) {
+  // stays: the next scene takes over the canvas when this one is cut short.
+  function film({ clock, going, seconds, cuts, paint, stays, done = () => {} }) {
     const canvas = document.getElementById("crash");
     const g = fit(canvas);
     const w = canvas.width, h = canvas.height;
     canvas.hidden = false;
     (function frame() {
       const t = Math.max(0, clock());
+      if (stays && !going()) return;
       if (!going() || t >= seconds) { canvas.hidden = true; if (going()) done(); return; }
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalAlpha = 1;
@@ -383,5 +386,119 @@ const interludes = (() => {
       }
     });
   }
-  return { lift, chase, film };
+  // ---------- 3, 2, 1 ----------
+  // The crew lines up on the coast road and strikes a pose on every number. On GO they jump,
+  // and the car comes drifting through (see party.js).
+  function countdown({ people, clock, going }) {
+    const n = people.length;
+    let back, beat = Math.ceil(clock()) - 1;
+    const palm = (g, x, y, s, lean) => {
+      g.strokeStyle = g.fillStyle = "#1a0a2b";
+      g.lineCap = "round";
+      g.lineWidth = s * 0.05;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.quadraticCurveTo(x + lean * s * 0.05, y - s * 0.5, x + lean * s * 0.2, y - s);
+      g.stroke();
+      for (let i = 0; i < 9; i++) {
+        const a = -Math.PI * (i / 8) * 1.2 + Math.PI * 0.1, tx = x + lean * s * 0.2, ty = y - s;
+        g.beginPath();
+        g.moveTo(tx, ty);
+        g.quadraticCurveTo(tx + Math.cos(a) * s * 0.3, ty + Math.sin(a) * s * 0.3 - s * 0.06, tx + Math.cos(a) * s * 0.45, ty + Math.sin(a) * s * 0.18 + s * 0.13);
+        g.quadraticCurveTo(tx + Math.cos(a) * s * 0.26, ty + Math.sin(a) * s * 0.18, tx, ty);
+        g.fill();
+      }
+    };
+    const scenery = (g, w, h) => {
+      const c = w / 2, line = h * 0.6;
+      g.fillStyle = linear(g, 0, 0, 0, line, ["#1d0b3e", "#6d1f74", "#d8487f", "#ffb067"]);
+      g.fillRect(0, 0, w, h);
+      glow(g, c, line, h * 0.6, "#ffcb72", "a0");
+      g.fillStyle = "#ffe9bd";
+      g.beginPath();
+      g.arc(c, line, h * 0.23, Math.PI, 0);
+      g.fill();
+      g.fillStyle = linear(g, 0, line, 0, h * 0.68, ["#7a2b6e", "#3d1758"]); // the sea
+      g.fillRect(0, line, w, h * 0.1);
+      g.fillStyle = linear(g, 0, h * 0.66, 0, h, ["#341a48", "#120820"]); // the road, running away from us
+      g.beginPath();
+      for (const [x, y] of [[c - h * 0.12, line], [c + h * 0.12, line], [c + h * 1.5, h], [c - h * 1.5, h]]) g.lineTo(x, y);
+      g.fill();
+      g.fillStyle = "#1a0a2b";
+      for (const side of [-1, 1]) { g.beginPath(); for (const [x, y] of [[c + side * h * 0.12, line], [c + side * (w + h), line], [c + side * (w + h * 2), h], [c + side * h * 1.5, h]]) g.lineTo(x, y); g.fill(); }
+      const wide = Math.min(w * 0.44, h * 0.72);
+      palm(g, c - wide, h * 0.72, h * 0.52, 1);
+      palm(g, c + wide, h * 0.72, h * 0.47, -1);
+      palm(g, c - wide * 0.66, h * 0.64, h * 0.26, -1);
+      palm(g, c + wide * 0.62, h * 0.64, h * 0.29, 1);
+    };
+    const POSES = [
+      () => ({ l: [0.09, 0.42], r: [-0.09, 0.42] }), // arms crossed
+      (i) => (i % 2 ? { r: [0.1, 0.12], l: [-0.26, 0.5] } : { l: [-0.1, 0.12], r: [0.26, 0.5] }), // hand to the shades
+      (i) => (i % 2 ? { r: [0.36, 0.1], l: [-0.22, 0.52], lean: 0.1, step: 0.07 } : { l: [-0.36, 0.1], r: [0.22, 0.52], lean: -0.1, step: 0.07 }) // pointing out
+    ];
+    film({
+      clock, going, seconds: 6, cuts: [0], stays: true,
+      paint(g, w, h, t) {
+        back ||= sheet(w, h, scenery);
+        const at = Math.min(3, Math.floor(t)), since = t - at, go = at === 3, c = w / 2;
+        if (at > beat) { beat = at; sound.count(go); }
+        const slam = Math.exp(-since * 9), push = 1 + at * 0.035 + slam * 0.05; // every number shoves the camera in
+        g.translate(c + Math.sin(t * 70) * slam * h * 0.012, h * 0.62 + Math.cos(t * 63) * slam * h * 0.012);
+        g.scale(push, push);
+        g.translate(-c, -h * 0.62);
+        g.drawImage(back, 0, 0);
+        g.save(); // dashes coming at us
+        for (let i = 0; i < 9; i++) {
+          const k = ((i / 9 + t * 0.35) % 1) ** 2.4, y = h * (0.6 + k * 0.42), s = 0.05 + k;
+          g.fillStyle = "#ffcb72c0";
+          g.fillRect(c - h * 0.012 * s, y, h * 0.024 * s, h * 0.07 * s);
+        }
+        g.restore();
+        const ring = since / 0.55;
+        if (ring < 1) {
+          g.globalAlpha = 1 - ring;
+          g.lineWidth = h * 0.03 * (1 - ring);
+          g.strokeStyle = go ? "#7dffb0" : "#fff0dc";
+          g.beginPath();
+          g.arc(c, h * 0.33, h * (0.15 + ease(ring) * 0.6), 0, TURN);
+          g.stroke();
+          g.globalAlpha = 1;
+        }
+        const text = go ? "GO" : String(3 - at), size = Math.min(h * (go ? 0.42 : 0.48), w * 0.62) * (1 + slam * 1.5);
+        const fade = go ? 1 : 1 - clamp((since - 0.86) / 0.14);
+        g.save();
+        g.globalAlpha = fade * clamp(since * 12 + 0.2);
+        g.translate(c, h * (go ? 0.4 : 0.375));
+        g.rotate((at % 2 ? 1 : -1) * 0.05 * (1 + slam * 2));
+        g.font = `${size}px Anton, Impact, sans-serif`;
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.lineJoin = "round";
+        g.lineWidth = size * 0.1;
+        g.strokeStyle = "#1d0b2e";
+        g.strokeText(text, size * 0.02, size * 0.03);
+        const m = size * 0.42;
+        g.fillStyle = linear(g, 0, -m, 0, m, go ? ["#f4fff0", "#7dffb0", "#1d9c9c"] : ["#fff3c9", "#ffb15e", "#ff4f93", "#7a2bb0"]);
+        g.fillText(text, 0, 0);
+        g.restore();
+        // The crew, in as many rows as it takes
+        const rows = Math.ceil(n / (w < h ? 4 : 8)), per = Math.ceil(n / rows);
+        const tall = Math.min(h * (rows > 2 ? 0.24 : rows > 1 ? 0.27 : 0.34), (w * 0.84) / per / 0.62);
+        for (let r = 0; r < rows; r++) people.slice(r * per, (r + 1) * per).forEach((p, j, row) => {
+          const i = r * per + j, x = c + (j - (row.length - 1) / 2) * tall * 0.62 + (rows > 1 && r % 2 ? tall * 0.14 : 0);
+          const ground = h * 0.965 - (rows - 1 - r) * tall * 0.34;
+          const hop = go ? Math.abs(Math.sin(since * 7 + i * 0.5)) * 0.16 : Math.exp(-since * 7) * 0.05;
+          const pose = go ? { cheer: clamp(since * 6), talk: true, step: 0.06 } : POSES[(at + (r % 2)) % 3](i);
+          g.fillStyle = "#00000050";
+          g.beginPath();
+          g.ellipse(x, ground, tall * 0.22, tall * 0.035, 0, 0, TURN);
+          g.fill();
+          cast.draw(g, x, ground, tall, p, { ...pose, bob: hop }, t + i);
+        });
+        if (go && since < 0.12) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.7 * (1 - since / 0.12); g.fillStyle = "#ffffff"; g.fillRect(0, 0, w, h); g.globalAlpha = 1; }
+      }
+    });
+  }
+  return { lift, chase, countdown, film };
 })();

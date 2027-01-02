@@ -147,7 +147,14 @@ const party = (() => {
     if (before?.phase === "lobby" && state.phase === "welcome") {
       if (calm.matches) return draw(before);
       const arrive = () => { draw(before); setBusy(false); };
-      return driftTo(() => casino.crash(arrive), true);
+      const go = state.since, left = go - now();
+      let counting = left > 0;
+      const drive = () => driftTo(() => { counting = false; casino.crash(arrive); }, true);
+      if (!counting) return drive();
+      setBusy(true);
+      interludes.countdown({ people: state.players, clock: () => (now() - go + JavlaGame.TIMES.countdown) / 1000, going: () => counting });
+      setTimeout(drive, left);
+      return;
     }
     draw(before);
   }
