@@ -73,8 +73,6 @@ main { flex: 1; display: grid; padding: clamp(1rem, 3vh, 2.5rem) 1rem; }
 .cat-name { margin: 0; text-align: center; text-wrap: balance; font: 400 clamp(2.2rem, 6vw, 4.8rem)/1.12 var(--display); text-transform: uppercase; }
 .cat-desc { margin: -.6rem 0 0; text-align: center; font-size: clamp(1.2rem, 2.2vw, 1.6rem); }
 .plate { position: relative; width: min(920px, 100%); }
-.plate.firing::after { content: ""; position: absolute; inset: -14px; pointer-events: none; background: radial-gradient(circle at 50% 100%, #ffe9a8 0, #ff9a3c55 22%, transparent 48%); animation: flash .11s steps(2) infinite; }
-@keyframes flash { 50% { opacity: 0; } }
 .matrix { display: block; width: 100%; border-radius: 8px; }
 .passed { margin: 0; color: var(--sun); font: 400 clamp(1.8rem, 4.4vw, 3.4rem)/1.1 var(--display); text-transform: uppercase; }
 
@@ -297,6 +295,10 @@ main { flex: 1; display: grid; padding: clamp(1rem, 3vh, 2.5rem) 1rem; }
 .bets { position: relative; }
 .rail { height: 104px; margin-bottom: -.8rem; }
 #stage { gap: .5rem; }
+/* While the envelope is on screen (premiere.js), only the host's button shows on top of it */
+#stage.announcing > :not(.full, .cat-name, .verdict, .buttons) { visibility: hidden; }
+#stage.announcing .buttons { position: fixed; left: 0; right: 0; bottom: 1.1rem; z-index: 4; justify-content: center; }
+.busy #stage.announcing .buttons { visibility: hidden; }
 #stage .cat-name { font-size: clamp(1.8rem, 4vw, 3rem); }
 #stage .plate { width: min(540px, 100%); }
 .outcome { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 1.2rem; }
@@ -467,6 +469,11 @@ dialog :focus-visible { outline-color: #b3155b; outline-offset: 1px; }
   .entering .bet-now { display: none; }
   .entering .round-top, .entering #rouletteCanvas, .entering .cloth, .entering .spot, .entering .bets .note, .entering .bets .chips, .entering .bets .row { animation: none; }
   #auction:not(.presenting) .sale, .onward .big, .onward.gate .big, #wheelCanvas, .curtain, #moment::before, .beat, .roll li, .rules li, #welcome::before { animation: none; }
-  .stars, .plate.firing::after, .busted #wheel, .busted .police::before, .busted .police::after { animation: none; }
+  .stars, .busted #wheel, .busted .police::before, .busted .police::after { animation: none; }
   .set::after { transition: none; }
+}
+@media (max-height: 760px) and (orientation: landscape) { /* room for the winner's buttons on a short screen */
+  #stage { gap: .35rem; }
+  #stage .plate { width: min(330px, 100%); }
+  #stage .podium { height: 158px; }
 }

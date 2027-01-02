@@ -192,14 +192,14 @@ const party = (() => {
     interludes[phase]({ people: players, clock: () => (now() - since) / 1000, opened, going: () => busy || (state?.phase === phase && state.since === since) || opened() !== null });
   }
   const SCENE_OF = { lobby: "opening", present: "auction", sold: "auction", reveal: "stage", lift: "interlude", chase: "interlude" };
-  const ONWARD = { welcome: "Bring out the wheel", wheel: "To the roulette table", lift: "Open the table", chase: "Switch on the machines", roulette: "To the slot machines", slots: "Continue the show", sold: "Call the limo", twist: "Start the auction", present: "Open the bidding" };
+  const ONWARD = { welcome: "Bring out the wheel", wheel: "To the roulette table", lift: "Open the table", chase: "Switch on the machines", roulette: "To the slot machines", slots: "Continue the show", sold: "Call the limo", twist: "Start the auction", present: "Open the bidding", gala: "Bring out the envelopes" };
   function draw(before) {
     go(SCENE_OF[state.phase] || state.phase);
     header();
     scores();
     for (const b of document.querySelectorAll(".take-host")) b.hidden = !!player(state.host)?.online;
     for (const b of document.querySelectorAll(".restart")) b.hidden = !hosting();
-    ({ lobby, welcome, wheel, roulette, slots, twist, present: auction, auction, sold: auction, limo: ride, reveal, finale, lift: interlude, chase: interlude, moment, goodbye: farewell })[state.phase](before);
+    ({ lobby, welcome, wheel, roulette, slots, twist, present: auction, auction, sold: auction, limo: ride, gala, reveal, finale, lift: interlude, chase: interlude, moment, goodbye: farewell })[state.phase](before);
     show("onward", state.ready);
     if (!state.ready) return;
     const atGate = state.phase === "welcome"; // here everyone sees the button, but only the host can press it
@@ -971,51 +971,74 @@ const party = (() => {
   }
 
   // ---------- The award show ----------
-  async function reveal(before) {
-    const { index, opened, speech } = state.award;
+  function gala() {
+    const started = state.since;
+    if (welcomedTo === started) return; // already running
+    welcomedTo = started;
+    premiere.welcome({ canvas: $("galaShow"), get: onStage, clock: () => (now() - started) / 1000, going: () => state?.phase === "gala" && state.since === started });
+  }
+  let welcomedTo = null, announced = null;
+  // Who is there right now, for the scenes that draw them
+  function onStage() {
+    const { award, categories, players, host } = state;
+    return { players, host: player(host), awards: categories.length, winner: (award?.opened && player(categories[award.index].result.id)) || null };
+  }
+  // The host holds up the envelope, and opens it. Once it has shown the name, the winner gets the stage.
+  function announce() {
+    const { index, at } = state.award;
+    if (announced === at) return;
+    announced = at;
+    const { name, description, penalty, prop } = state.categories[index];
+    premiere.award({
+      canvas: $("awardShow"), get: onStage, award: { name, description, penalty, prop, number: index + 1, of: state.categories.length }, clock: () => (now() - at) / 1000,
+      opened: () => (state.award.openedAt ? (now() - state.award.openedAt) / 1000 : null), going: () => state?.phase === "reveal" && state.award.at === at
+    });
+  }
+  function reveal() {
+    const { index, opened, openedAt, speech } = state.award;
     const { name, result } = state.categories[index];
     const key = `${state.since} ${index} ${opened}`;
-    const live = before?.phase === "reveal" && before.award.index === index && !before.award.opened && opened;
     loadClip();
     const mate = result?.partner?.id;
-    if (!live) crew.stage(key, false, speech, mate);
     crew.ceremony(() => state?.phase === "reveal" && {
       players: state.players, host: player(state.host), speech: state.award.speech, prop: state.categories[state.award.index].prop,
       out: state.award.opened && !busy, winner: player(state.categories[state.award.index].result.id) || null,
       partner: player(state.categories[state.award.index].result.partner?.id) || null
     });
-    speechBar();
     $("catName").textContent = name;
     const last = index + 1 === state.categories.length;
-    const button = () => {
-      show("envelopeBtn", hosting());
-      $("envelopeBtn").textContent = !opened ? "Open the envelope" : last ? "Show all the winners" : "Next award";
-    };
+    const left = opened && !calm.matches ? premiere.FILM * 1000 - (now() - openedAt) : 0; // of the envelope's film
+    if (!opened || left > 0) announce();
+    $("stage").classList.toggle("announcing", !opened || left > 0);
+    show("envelopeBtn", hosting());
+    $("envelopeBtn").textContent = !opened ? "Open the envelope" : last ? "Show all the winners" : "Next award";
     if (!opened) {
       paint("");
       show("passed", false);
       $("verdict").replaceChildren(el("li", hosting() ? "And the award goes to\u2026" : `And the award goes to\u2026 ${hostName()} has the envelope.`));
-      return button();
+      crew.stage(key, false, speech, mate);
+      return speechBar();
     }
-    const winner = result.winner || "Nobody";
-    const finish = () => {
+    const finish = (arriving) => {
+      paint(result.winner || "Nobody");
       $("passed").textContent = result.winner ? "Mission passed" : "Mission failed";
       show("passed", true);
       const lines = [!result.winner ? "Nobody made a bid." : result.stolen ? `Stolen! Somebody else paid the ${result.bid}.` : result.gift ? `A secret friend paid ${result.bid} for it.` : `Earned for ${result.bid}.`];
       if (result.debt) lines.push(`That also cleared a debt of ${result.debt}.`);
       $("verdict").replaceChildren(...lines.map((l) => el("li", l)));
-      button();
+      crew.stage(key, arriving, speech, mate);
     };
-    if (!live) { if (before?.phase !== "reveal" || before.award.index !== index) paint(winner); return finish(); }
-    show("envelopeBtn", false);
+    if (left <= 0) { finish(false); return speechBar(); }
     $("verdict").replaceChildren();
     setBusy(true);
-    await shootName(winner);
-    if (result.winner) { sound.fanfare(); cash(); sound.crowd(crew.ARRIVES + 1); } else sound.lose();
-    crew.stage(key, true, speech, mate);
-    finish();
-    setBusy(false);
-    speechBar();
+    setTimeout(() => {
+      if (!state || state.phase !== "reveal") return setBusy(false);
+      $("stage").classList.remove("announcing");
+      if (result.winner) cash();
+      finish(true);
+      setBusy(false);
+      speechBar();
+    }, left);
   }
   // The winner has the stage: a line to type, a few moves, and a clock everyone can see
   function speechBar() {

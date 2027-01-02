@@ -322,7 +322,14 @@ const sound = (() => {
       [82.4, 82.4, 98, 110].forEach((freq, i) => tone(out, t + i * 0.17, { freq, length: 0.24, volume: 0.35, cutoff: 1600 }));
       [82.4, 164.8, 246.9, 329.6, 392].forEach((freq) => tone(out, t + 0.7, { freq, length: 2, volume: 0.15, cutoff: 2600 }));
     }),
-    duck: effect(() => duck(6)),
+    // A soft drum roll that slowly gets louder
+    roll: (seconds) => effect((out, t) => {
+      for (let at = 0; at < seconds; at += 0.075) {
+        const loud = 0.05 + 0.13 * (at / seconds);
+        tone(out, t + at, { freq: 128, to: 88, length: 0.11, volume: loud, type: "sine", attack: 0.006 });
+        noise(out, t + at, { length: 0.05, volume: loud * 0.3, type: "lowpass", from: 700, to: 300 });
+      }
+    })(),
     whoosh: effect((out, t) => noise(out, t, { length: 0.9, volume: 0.35, type: "lowpass", from: 260, to: 900 })),
     moo: effect((out, t) => {
       for (const detune of [-8, 7]) {
