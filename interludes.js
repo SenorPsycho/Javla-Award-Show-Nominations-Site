@@ -256,29 +256,6 @@ const interludes = (() => {
       g.stroke();
       g.restore();
     }
-    function hand(g, x, y, size, side, t) { // a fan of cards, swaying
-      [["A", "\u2660"], ["K", "\u2665"], ["7", "\u2663"], ["Q", "\u2666"]].forEach(([rank, suit], i) => {
-        g.save();
-        g.translate(x, y);
-        g.rotate(side * 0.25 + (i - 1.5) * (0.25 + 0.05 * Math.sin(t * 1.3 + side)) + Math.sin(t * 0.9 + side) * 0.05);
-        g.translate(0, -size * 0.75);
-        g.beginPath();
-        g.roundRect(-size * 0.35, -size * 0.5, size * 0.7, size, size * 0.07);
-        g.fillStyle = "#fffaf0";
-        g.fill();
-        g.lineWidth = size * 0.03;
-        g.strokeStyle = "#1d0b2e";
-        g.stroke();
-        g.fillStyle = i % 2 ? "#c9233f" : "#1d0b2e";
-        g.textAlign = "center";
-        g.textBaseline = "middle";
-        g.font = `${size * 0.24}px Anton, Impact, sans-serif`;
-        g.fillText(rank, -size * 0.21, -size * 0.34);
-        g.font = `${size * 0.46}px Georgia, serif`;
-        g.fillText(suit, 0, size * 0.08);
-        g.restore();
-      });
-    }
     function arrive(g, w, h, t) {
       const s = t - RIDE, c = w / 2, upright = w < h;
       const open = smooth(clamp((s - 0.2) / 1.2)), rise = smooth(clamp((s - 0.9) / 2)), on = clamp((s - 1.9) / 1);
@@ -336,8 +313,6 @@ const interludes = (() => {
           chip(g, ((i * 0.381966 + 0.05) % 1) * w + Math.sin(t + i) * h * 0.02, drop * h * 1.1 - h * 0.05, r, ["#ff4f93", "#7a2bb0", "#ffb35c", "#c9233f"][i % 4], t * (0.8 + near) + i);
         }
         g.globalAlpha = 1;
-        const slide = 1 - ease(clamp((s - 2.2) / 0.9)), card = upright ? w * 0.2 : h * 0.19;
-        for (const side of [-1, 1]) hand(g, c + side * (w * (upright ? 0.33 : 0.38) + slide * w * 0.4), h * (upright ? 0.22 : 0.68), card, side, t);
 
         const type = Math.min(h * 0.27, w * 0.235), ty = h * (upright ? 0.34 : 0.29);
         glow(g, c, ty, type * 2.6, "#ff4f93", Math.round(on * (70 + 20 * Math.sin(t * 2.4))).toString(16).padStart(2, "0"));
