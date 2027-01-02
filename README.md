@@ -10,7 +10,7 @@ A Miami crime-game themed game show for 2 to 15 friends. Everyone who opens the 
 4. **Slots:** three rounds. Everyone can sit out or play on, even in debt.
 5. **Awards:** no spoilers here. Play it with the bots to see.
 
-The host moves the show on between these with a button, and can press **Start over** at any time. A show that everyone has left is cleared after ten minutes.
+The host moves the show on between these with a button, starting with the stop before the wheel, and can press **Start over** at any time. A show that everyone has left is cleared after ten minutes.
 
 **Try it alone with bots** plays the same game without a server.
 

@@ -17,8 +17,8 @@ globalThis.JavlaGame = (() => {
     raise: 50, // the least a bid must add to the one before
     looks: 15 // how many colours, and how many hats, there are to pick from (see characters.js)
   };
-  const TIMES = { countdown: 3650, welcome: 17000, wheelSpin: 6500, wheelRest: 3500, lift: 9400, chase: 8800, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, slotsSpin: 5500, slotsRest: 4500, twist: 21500, auction: 25000, lastCall: 8000, sold: 6500, limo: 11600, speech: 75000, momentIntro: 10500 };
-  const VERSION = 5; // raise this when a change makes a show that is already running unreadable
+  const TIMES = { countdown: 3650, welcome: 15500, wheelSpin: 6500, wheelRest: 3500, lift: 9400, chase: 8800, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, slotsSpin: 5500, slotsRest: 4500, twist: 21500, auction: 25000, lastCall: 8000, sold: 6500, limo: 11600, speech: 75000, momentIntro: 10500 };
+  const VERSION = 6; // raise this when a change makes a show that is already running unreadable
   const POWERS = ["clear", "steal"];
   const MOVES = ["raise", "bow", "cry", "moo"]; // what a winner can do on stage
   const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
@@ -123,7 +123,7 @@ globalThis.JavlaGame = (() => {
     game.phase = "welcome";
     game.ready = false;
     game.since = now + TIMES.countdown; // 3, 2, 1, GO, then the car
-    game.timer = { at: game.since + TIMES.welcome, next: "wheel" };
+    game.timer = { at: game.since + TIMES.welcome, next: "hold" };
   }
   function startWheel(game) {
     game.phase = "wheel";
@@ -286,7 +286,7 @@ globalThis.JavlaGame = (() => {
   }
 
   // Runs whatever was due by now.
-  const STEPS = { wheel: startWheel, wheelLands, nextTurn, spinRoulette, rouletteLands, nextRound, slotsLand, nextPull, hold, hammer, settle, openShow, endSpeech, openTable, openMachines, nextEnvelope };
+  const STEPS = { wheelLands, nextTurn, spinRoulette, rouletteLands, nextRound, slotsLand, nextPull, hold, hammer, settle, openShow, endSpeech, openTable, openMachines, nextEnvelope };
   function tick(game, now) {
     let changed = false;
     while (game.timer && now >= game.timer.at) {
@@ -334,6 +334,7 @@ globalThis.JavlaGame = (() => {
     },
     onward(game, me, _, now) {
       need(game.ready, "Not yet.");
+      if (game.phase === "welcome") return startWheel(game);
       if (game.phase === "wheel" && !game.wheel.open) {
         game.wheel.open = true;
         game.ready = false;
@@ -345,10 +346,6 @@ globalThis.JavlaGame = (() => {
       }
       const [phase, next] = ONWARD[game.phase];
       Object.assign(game, { ready: false, phase, since: now, timer: { at: now + TIMES[phase], next } });
-    },
-    skip(game) {
-      need(game.phase === "welcome", "There is nothing to skip.");
-      startWheel(game);
     },
     spin(game, me, { way }, now) {
       need(game.phase === "wheel" && !game.wheel.spin, "The wheel is busy.");
@@ -517,7 +514,7 @@ globalThis.JavlaGame = (() => {
   };
   const OPEN = new Set(["twist", "auction", "sold", "limo", "reveal", "moment", "finale", "goodbye"]); // the surprises are out
   const SECRET = new Set(["auction", "sold", "limo", "reveal", "moment"]); // who bid and who won is not
-  const HOST_ONLY = new Set(["start", "remove", "onward", "skip", "closeBets", "closeSlots", "closeAuction", "openEnvelope", "nextAward", "skipMoment", "goodbye", "again", "giveHost"]);
+  const HOST_ONLY = new Set(["start", "remove", "onward", "closeBets", "closeSlots", "closeAuction", "openEnvelope", "nextAward", "skipMoment", "goodbye", "again", "giveHost"]);
 
   function act(game, id, message, now) {
     const me = find(game, id);

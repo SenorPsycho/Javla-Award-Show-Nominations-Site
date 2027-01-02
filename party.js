@@ -159,7 +159,7 @@ const party = (() => {
     draw(before);
   }
   const SCENE_OF = { lobby: "opening", sold: "auction", reveal: "stage", lift: "interlude", chase: "interlude" };
-  const ONWARD = { wheel: "To the roulette table", roulette: "To the slot machines", slots: "Continue the show", sold: "Call the limo", twist: "Start the auction" };
+  const ONWARD = { welcome: "Bring out the wheel", wheel: "To the roulette table", roulette: "To the slot machines", slots: "Continue the show", sold: "Call the limo", twist: "Start the auction" };
   function draw(before) {
     go(SCENE_OF[state.phase] || state.phase);
     header();
@@ -169,9 +169,12 @@ const party = (() => {
     ({ lobby, welcome, wheel, roulette, slots, twist, auction, sold: auction, limo: ride, reveal, finale, lift: interlude, chase: interlude, moment, goodbye: farewell })[state.phase](before);
     show("onward", state.ready);
     if (!state.ready) return;
-    show("onwardBtn", hosting());
+    const atGate = state.phase === "welcome"; // here everyone sees the button, but only the host can press it
+    $("onward").classList.toggle("gate", atGate);
+    show("onwardBtn", hosting() || atGate);
+    $("onwardBtn").disabled = !hosting();
     $("onwardBtn").textContent = state.phase === "wheel" && !state.wheel.open ? "Start the spins" : ONWARD[state.phase];
-    $("onwardWait").textContent = hosting() ? "" : `Waiting for ${hostName()} to move the show on.`;
+    $("onwardWait").textContent = hosting() ? "" : atGate ? `Only ${hostName()} can press it.` : `Waiting for ${hostName()} to move the show on.`;
   }
   function header() {
     $("progress").textContent = !state ? "" : state.code === "BOTS" ? "Practice with bots" : `${state.players.filter((p) => p.online).length} here`;
@@ -283,30 +286,37 @@ const party = (() => {
   // ---------- Welcome cutscene ----------
   // Seconds after the show starts. The drive and the crash take the first four.
   const BEATS = [4.2, 8.4, 12.8];
+  let welcomed = null;
   function welcome() {
+    if (welcomed === state.since) return; // already running
+    welcomed = state.since;
     $("rollCall").replaceChildren(...state.players.map((p, i) => {
       const li = el("li");
       li.append(cast.portrait(el("canvas"), p, 92, 116), p.name);
       li.style.animationDelay = `${i * 0.16}s`;
       return li;
     }));
-    show("skipBtn", hosting());
     const beats = [...document.querySelectorAll("#welcome .beat")];
     let playing = -1;
     const started = state.since;
+    const going = () => scene === "welcome" && state?.since === started;
+    $("welcome").classList.remove("gate");
     (function frame() {
-      if (scene !== "welcome" || state?.since !== started) return;
+      if (!going()) { welcomed = null; return; }
       const t = (now() - started) / 1000;
       const beat = Math.max(0, BEATS.findLastIndex((at) => t >= at));
       if (beat !== playing) {
         playing = beat;
         beats.forEach((b, i) => { b.hidden = i !== beat; });
         if (beat) sound.shot(); else sound.power();
+        if (beat === 2) {
+          $("welcome").classList.add("gate");
+          gate.play({ canvas: $("gateCanvas"), people: state.players, clock: () => (now() - started) / 1000 - BEATS[2], going, button: () => (state.ready ? $("onwardBtn").getBoundingClientRect() : null) });
+        }
       }
       requestAnimationFrame(frame);
     })();
   }
-  $("skipBtn").onclick = () => send("skip");
 
   // ---------- The twist ----------
   // Seconds after it starts. Between the first two, a helicopter takes everyone to the auction house.

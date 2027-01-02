@@ -34,27 +34,7 @@ const wheels = (() => {
   const PRIZE_COLOURS = ["#ff4f93", "#3b1658", "#ffb35c", "#7a2bb0"];
   // The turn that puts a point inside a slice under the pointer at the top
   const restAngle = (slice, offset = 0.5) => -TURN / 4 - (slice + 0.15 + offset * 0.7) * SLICE;
-  let lastTick = null;
-  // held: how far someone's hand has already turned it
-  function prize(canvas, wheel, now, held = 0) {
-    const from = restAngle(wheel.rest, wheel.restOffset);
-    let angle = from + held, moving = false;
-    if (wheel.spin) {
-      const t = Math.min(1, Math.max(0, (now - wheel.spin.at) / (TIMES.wheelSpin - 300)));
-      moving = t < 1;
-      let to = restAngle(wheel.spin.slice, wheel.spin.offset);
-      const way = wheel.spin.way || 1;
-      while ((to - from) * way < 0) to += TURN * way;
-      while ((to - from) * way > TURN) to -= TURN * way;
-      angle = from + (to + TURN * 6 * way - from) * easeOut(t) + held * (1 - easeOut(t));
-    }
-    const at = Math.floor(angle / SLICE);
-    if ((moving || held) && lastTick !== null && at !== lastTick) sound.tick();
-    lastTick = moving || held ? at : null;
-
-    const g = fit(canvas);
-    ring(g, 98, "#1d0b2e");
-    ring(g, 93, "#ffcb72", 3);
+  function slices(g, angle) {
     g.save();
     g.rotate(angle);
     RULES.wheel.forEach((value, i) => {
@@ -81,6 +61,39 @@ const wheels = (() => {
       g.stroke();
     }
     g.restore();
+  }
+  // Only the part that turns, as a picture
+  function face(size) {
+    const canvas = document.createElement("canvas");
+    const g = fit(canvas, 1, 188, size);
+    ring(g, 93, "#ffcb72");
+    slices(g, 0);
+    ring(g, 19, "#1d0b2e");
+    ring(g, 16, "#ffcb72", 2);
+    return canvas;
+  }
+  let lastTick = null;
+  // held: how far someone's hand has already turned it
+  function prize(canvas, wheel, now, held = 0) {
+    const from = restAngle(wheel.rest, wheel.restOffset);
+    let angle = from + held, moving = false;
+    if (wheel.spin) {
+      const t = Math.min(1, Math.max(0, (now - wheel.spin.at) / (TIMES.wheelSpin - 300)));
+      moving = t < 1;
+      let to = restAngle(wheel.spin.slice, wheel.spin.offset);
+      const way = wheel.spin.way || 1;
+      while ((to - from) * way < 0) to += TURN * way;
+      while ((to - from) * way > TURN) to -= TURN * way;
+      angle = from + (to + TURN * 6 * way - from) * easeOut(t) + held * (1 - easeOut(t));
+    }
+    const at = Math.floor(angle / SLICE);
+    if ((moving || held) && lastTick !== null && at !== lastTick) sound.tick();
+    lastTick = moving || held ? at : null;
+
+    const g = fit(canvas);
+    ring(g, 98, "#1d0b2e");
+    ring(g, 93, "#ffcb72", 3);
+    slices(g, angle);
     for (let i = 0; i < 24; i++) { // rim lights
       g.beginPath();
       g.arc(Math.cos((i / 24) * TURN) * 94.5, Math.sin((i / 24) * TURN) * 94.5, 1.7, 0, TURN);
@@ -389,5 +402,5 @@ const wheels = (() => {
     m.done = done;
     return ran < STOPS[2] || party;
   }
-  return { prize, roulette, slots, LEVER, SLOT, symbol, colourOf };
+  return { prize, face, roulette, slots, LEVER, SLOT, symbol, colourOf };
 })();
