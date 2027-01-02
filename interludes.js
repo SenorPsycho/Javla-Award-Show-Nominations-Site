@@ -766,9 +766,9 @@ lean: leap ? -0.28 * Math.sin(k * Math.PI) : 0, cheer: rides ? Math.max(wave, le
       g.lineJoin = "round";
       g.lineWidth = size * 0.055;
       g.strokeStyle = "#1d0b2e";
-      g.strokeText("Three races. Six horses.", w / 2, y + size * 0.84);
+      g.strokeText("One race. Six horses.", w / 2, y + size * 0.84);
       g.fillStyle = "#ffcb72";
-      g.fillText("Three races. Six horses.", w / 2, y + size * 0.84);
+      g.fillText("One race. Six horses.", w / 2, y + size * 0.84);
       for (let i = 0; i < 26; i++) { // old betting slips, drifting down
         const fall = (rnd(i, 5) + (t - TITLE) * (0.05 + rnd(i, 6) * 0.05)) % 1;
         g.save();

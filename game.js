@@ -10,7 +10,7 @@ globalThis.JavlaGame = (() => {
     // "?" is a mystery slice. Each game hides one power-up behind each of the two.
     wheel: [500, -250, 1000, "?", 250, -500, 750, -100, "?", 1500, -250, 100],
     rounds: 3,
-    races: 3,
+    races: 1,
     raceMin: 500, // everyone may bet this much on a race, however deep in debt; more needs the points
     odds: [2, 3, 5, 8, 12, 16], // one for each horse, dealt out again before every race. A horse at 5 pays 5 to 1
     maxDebt: 1000, // how far below zero a roulette bet may take you
@@ -18,7 +18,7 @@ globalThis.JavlaGame = (() => {
     raise: 50, // the least a bid must add to the one before
     looks: 15 // how many colours, and how many hats, there are to pick from (see characters.js)
   };
-  const TIMES = { countdown: 3650, welcome: 15500, wheelSpin: 6500, wheelRest: 3500, lift: 16500, tableIn: 6200, chase: 19000, paddockIn: 6200, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, raceRun: 15000, raceRest: 7500, twist: 20000, present: 7500, gala: 17500, envelope: 8600, auction: 25000, lastCall: 8000, sold: 6500, limo: 11600, speech: 75000, momentIntro: 10500 };
+  const TIMES = { countdown: 3650, welcome: 15500, wheelSpin: 6500, wheelRest: 3500, lift: 16500, tableIn: 6200, chase: 19000, paddockIn: 6200, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, raceRun: 45000, raceRest: 7500, twist: 20000, present: 7500, gala: 17500, envelope: 8600, auction: 25000, lastCall: 8000, sold: 6500, limo: 11600, speech: 75000, momentIntro: 10500 };
   const VERSION = 10; // raise this when a change makes a show that is already running unreadable
   const POWERS = ["clear", "steal"];
   const MOVES = ["raise", "bow", "cry", "moo"]; // what a winner can do on stage
@@ -448,7 +448,7 @@ globalThis.JavlaGame = (() => {
       target.points = Math.max(0, target.points);
       target.shown = Math.max(0, shown(target));
       me.power = null;
-      game.news = { power: "clear", on: target.name, n: (game.news?.n || 0) + 1 };
+      game.news = { power: "clear", by: me.id, on: target.id, n: (game.news?.n || 0) + 1 };
     },
     steal(game, me, _, now) {
       need(me.power === "steal", "You don't have that power-up.");
@@ -461,6 +461,7 @@ globalThis.JavlaGame = (() => {
       game.award.count++;
       if (game.phase === "auction") game.timer.at = Math.max(game.timer.at, now + TIMES.lastCall); // time to answer it
       me.power = null;
+      // Who did it stays out of this, as it would tell the room who leads
       game.news = { power: "steal", n: (game.news?.n || 0) + 1 };
     },
     openEnvelope(game, me, _, now) {

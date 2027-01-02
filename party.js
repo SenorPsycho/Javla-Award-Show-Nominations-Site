@@ -150,8 +150,7 @@ const party = (() => {
     state = waiting;
     waiting = null;
     if (before && state.news && state.news.n !== before.news?.n) {
-      const { on, power } = state.news;
-      toast(power === "clear" ? `Somebody wiped out ${on}'s debt.` : "Somebody just stole the top bid!");
+      broadcast(state.news);
       sound.power();
     }
     if (before?.phase === "lobby" && state.phase === "welcome") {
@@ -213,6 +212,60 @@ const party = (() => {
   }
 
   // ---------- Points and power-ups ----------
+  // Someone used their surprise: it goes up over the middle of everyone's screen for a few seconds
+  let notice = 0;
+  function broadcast({ power, by, on }) {
+    const SHOWN = 5.2, id = ++notice, from = performance.now(), canvas = $("announcePic");
+    const user = player(by), target = player(on), thief = power === "steal";
+    $("announceTitle").textContent = thief ? "Stolen!" : "Debt wiped!";
+    $("announceText").textContent = thief ? "Somebody used their surprise and stole the top bid."
+      : !user || !target ? "Somebody used their surprise and cleared a debt."
+      : user === target ? `${user.name} used their surprise and cleared their own debt.` : `${user.name} used their surprise and cleared ${target.name}'s debt.`;
+    $("announce").classList.toggle("thief", thief);
+    show("announce", false);
+    void $("announce").offsetWidth; // so that a second one right after also slides in
+    show("announce", true);
+    (function frame() {
+      const t = (performance.now() - from) / 1000;
+      if (id !== notice) return;
+      if (t > SHOWN || !state) return show("announce", false);
+      $("announce").classList.toggle("leaving", t > SHOWN - 0.5);
+      const { g, w, h } = cast.open(canvas), tall = Math.min(h * 0.76, w * (thief || user === target ? 1.05 : 0.85));
+      if (thief) { // nobody gets to know who: only a shadow, off with the bid
+        const k = Math.min(1, t / 1.1), x = w * (0.2 + 0.3 * (1 - (1 - k) ** 3));
+        const hands = cast.draw(g, x, h * 0.98, tall, { colour: 0, hat: 0 }, { bob: 0.03 * Math.abs(Math.sin(t * 5)), r: [0.3, 0.12], l: [-0.2, 0.5] }, t);
+        g.globalCompositeOperation = "source-atop";
+        g.fillStyle = "#12061b";
+        g.fillRect(0, 0, w, h);
+        g.globalCompositeOperation = "source-over";
+        g.font = `${tall * 0.3}px Anton, Impact, sans-serif`;
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillStyle = "#ffcb72";
+        g.fillText("?", x, h * 0.98 - tall * 0.34);
+        bidCard(g, hands.r[0], hands.r[1] - tall * 0.1, tall * 0.3, "BID");
+      } else {
+        const people = user === target || !target ? [user] : [user, target];
+        people.forEach((p, i) => p && cast.draw(g, w * (people.length > 1 ? 0.3 + i * 0.4 : 0.5), h * 0.98, tall, p, { cheer: Math.min(1, Math.max(0, (t - 0.5 - i * 0.25) * 3)) * (0.85 + 0.15 * Math.sin(t * 5 + i)), bob: 0.03 * Math.abs(Math.sin(t * 4 + i)) }, t + i));
+      }
+      requestAnimationFrame(frame);
+    })();
+  }
+  function bidCard(g, x, y, size, text) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(0.15);
+    g.fillStyle = "#fff0dc";
+    g.strokeStyle = "#ff4f93";
+    g.lineWidth = size * 0.07;
+    g.beginPath(); g.roundRect(-size * 0.6, -size * 0.36, size * 1.2, size * 0.72, size * 0.08); g.fill(); g.stroke();
+    g.font = `${size * 0.5}px Anton, Impact, sans-serif`;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillStyle = "#1d0b2e";
+    g.fillText(text, 0, size * 0.03);
+    g.restore();
+  }
   function scores() {
     const { phase } = state;
     show("scores", ["wheel", "roulette", "race"].includes(phase));
@@ -694,7 +747,7 @@ const party = (() => {
     betClock();
     const mine = bets[you], stake = mine?.amount || 0, limit = JavlaGame.raceLimit(me());
     const isLocked = locked.includes(you), open = !run && !isLocked;
-    $("raceTitle").textContent = `Race ${round} of ${RULES.races}`;
+    $("raceTitle").textContent = RULES.races > 1 ? `Race ${round} of ${RULES.races}` : "The big race";
     $("pastWinners").replaceChildren(...winners.map((i) => { const li = el("li", `${i + 1} ${runners[i].name}`); li.style.setProperty("--silk", horses.FIELD[i].silk); return li; }));
     runners.forEach(({ b, odds: price, stake: mark, pins, name }, i) => {
       const backers = state.players.filter((p) => p.id !== you && bets[p.id]?.horse === i), most = backers.length > 5 ? 4 : 5;

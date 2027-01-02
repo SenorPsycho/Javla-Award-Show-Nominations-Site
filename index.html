@@ -57,7 +57,7 @@
     <div class="beat"><p class="beat-title">Tonight's players</p><ul id="rollCall" class="roll"></ul></div>
     <div class="beat"><ol class="rules">
       <li><b>Spin</b> One wheel. One spin each.</li>
-      <li><b>Gamble</b> Three rounds of roulette, then three horse races. You can go into debt.</li>
+      <li><b>Gamble</b> Three rounds of roulette, then one big horse race. You can go into debt.</li>
     </ol></div>
   </section>
 
@@ -116,7 +116,7 @@
   <section id="twist" class="scene" hidden>
     <canvas id="saleTitle" class="full" aria-hidden="true" hidden></canvas>
     <h2 class="sr" tabindex="-1">One more thing</h2>
-    <div class="beat neon"><span>Hold on to your points</span><b>There's a twist</b></div>
+    <div class="beat neon"><b>Hold on to your points</b></div>
     <div class="beat neon"><span>Every award is</span><b>Up for auction</b></div>
     <div class="beat sale-rules"><ol class="rules">
       <li><b>Bid</b> Nobody sees who's bidding. The highest bid takes the award.</li>
@@ -272,6 +272,10 @@
   </form>
 </dialog>
 
+<div id="announce" class="announce" role="status" hidden>
+  <canvas id="announcePic" aria-hidden="true"></canvas>
+  <div><b id="announceTitle"></b><p id="announceText"></p></div>
+</div>
 <p id="toast" class="toast" role="status" hidden></p>
 
 <script src="config.js"></script>
