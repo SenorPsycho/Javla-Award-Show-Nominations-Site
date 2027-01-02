@@ -749,5 +749,5 @@ const interludes = (() => {
       }
     });
   }
-  return { lift, chase, countdown, film, COVERED };
+  return { lift, chase, countdown, film, COVERED, tools: { neon } };
 })();

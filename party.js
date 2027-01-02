@@ -191,15 +191,15 @@ const party = (() => {
     const opened = () => sinceOpened(game, enters);
     interludes[phase]({ people: players, clock: () => (now() - since) / 1000, opened, going: () => busy || (state?.phase === phase && state.since === since) || opened() !== null });
   }
-  const SCENE_OF = { lobby: "opening", sold: "auction", reveal: "stage", lift: "interlude", chase: "interlude" };
-  const ONWARD = { welcome: "Bring out the wheel", wheel: "To the roulette table", lift: "Open the table", chase: "Switch on the machines", roulette: "To the slot machines", slots: "Continue the show", sold: "Call the limo", twist: "Start the auction" };
+  const SCENE_OF = { lobby: "opening", present: "auction", sold: "auction", reveal: "stage", lift: "interlude", chase: "interlude" };
+  const ONWARD = { welcome: "Bring out the wheel", wheel: "To the roulette table", lift: "Open the table", chase: "Switch on the machines", roulette: "To the slot machines", slots: "Continue the show", sold: "Call the limo", twist: "Start the auction", present: "Open the bidding" };
   function draw(before) {
     go(SCENE_OF[state.phase] || state.phase);
     header();
     scores();
     for (const b of document.querySelectorAll(".take-host")) b.hidden = !!player(state.host)?.online;
     for (const b of document.querySelectorAll(".restart")) b.hidden = !hosting();
-    ({ lobby, welcome, wheel, roulette, slots, twist, auction, sold: auction, limo: ride, reveal, finale, lift: interlude, chase: interlude, moment, goodbye: farewell })[state.phase](before);
+    ({ lobby, welcome, wheel, roulette, slots, twist, present: auction, auction, sold: auction, limo: ride, reveal, finale, lift: interlude, chase: interlude, moment, goodbye: farewell })[state.phase](before);
     show("onward", state.ready);
     if (!state.ready) return;
     const atGate = state.phase === "welcome"; // here everyone sees the button, but only the host can press it
@@ -355,7 +355,10 @@ const party = (() => {
   // Seconds after it starts. Between the first two, a helicopter takes everyone to the auction house.
   const LIFT = 3.2;
   const TWISTS = [0, LIFT + extraction.SECONDS, LIFT + extraction.SECONDS + 4];
+  let twisted = null;
   function twist() {
+    if (twisted === state.since) return; // already running
+    twisted = state.since;
     const { power } = state;
     $("twistPower").textContent = !power ? "" : power === "clear" ? "And your surprise: you can clear one person's debt, or your own." : "And your surprise: you can steal the top bid, once. They still pay for it.";
     const beats = [...document.querySelectorAll("#twist .beat")];
@@ -365,7 +368,7 @@ const party = (() => {
     const clock = () => (now() - started) / 1000 - LIFT;
     const people = state.players;
     (function frame() {
-      if (!going()) return;
+      if (!going()) { twisted = null; return; }
       if (!lifted && clock() >= 0) {
         lifted = true;
         if (clock() < extraction.SECONDS - 0.5) extraction.play({ people, clock, going, done: () => casino.enter("auction") });
@@ -376,7 +379,8 @@ const party = (() => {
         playing = beat;
         beats.forEach((b, i) => { b.hidden = i !== beat; });
         if (beat === 1) sound.gavel();
-        (beat === 1 ? sound.fanfare : sound.shot)();
+        if (beat < 2) (beat === 1 ? sound.fanfare : sound.shot)();
+        else showcase.title({ canvas: $("saleTitle"), people, clock: () => (now() - started) / 1000 - TWISTS[2], going });
       }
       requestAnimationFrame(frame);
     })();
@@ -831,7 +835,8 @@ const party = (() => {
   // ---------- The auction ----------
   // Bids are anonymous: the lobby server only tells the highest bidder that it's them.
   let selling = false, heard = 0;
-  const lot = { prop: "", count: 0, bidAt: -9, soldAt: Infinity, sold: false, people: [] };
+  const lot = { prop: "", count: 0, amount: 0, bids: [], says: "", call: 0, saidAt: -9, bidAt: -9, soldAt: Infinity, sold: false, people: [] };
+  function call(says, step = 0) { if (lot.says !== says) Object.assign(lot, { says, call: step, saidAt: seconds() }); }
   const seconds = () => performance.now() / 1000;
   const raises = [...RULES.chips, "All in"].map((step) => {
     const b = el("button", undefined, "raise");
@@ -846,7 +851,7 @@ const party = (() => {
   function auction(before) {
     const { index, amount, count, mine, paying } = state.award;
     const { name, description, prop, penalty } = state.categories[index];
-    const open = state.phase === "auction";
+    const open = state.phase === "auction", presenting = state.phase === "present";
     const same = before?.award?.index === index;
     const have = spendable(me()) + paying; // what is in the top bid can go into a higher one
     const debt = debtOf(me());
@@ -895,14 +900,27 @@ const party = (() => {
     $("powerBtn").disabled = power === "steal" ? !amount || !!mine || amount < debt : !state.players.some(debtOf);
     show("closeAuctionBtn", open && hosting());
 
-    if (!same) Object.assign(lot, { bidAt: -9, soldAt: Infinity });
-    if (same && count > before.award.count) { lot.bidAt = seconds(); sound.chip(); }
-    if (!open && lot.soldAt === Infinity) {
+    $("auction").classList.toggle("presenting", presenting);
+    if (presenting) present(index);
+    if (!same || presenting) Object.assign(lot, { bidAt: -9, soldAt: Infinity, bids: amount ? [amount] : [], says: "" });
+    if (same && count > before.award.count) {
+      lot.bidAt = seconds();
+      if (amount !== lot.bids[0]) lot.bids.unshift(amount);
+      for (const b of [$("price"), ...(mine ? [$("purse")] : [])]) b.animate?.(calm.matches ? [] : [{ transform: "scale(1.35)", color: "#7dffb0" }, { transform: "none" }], { duration: 450, easing: "ease-out" });
+      sound.chip();
+    }
+    if (!open && !presenting && lot.soldAt === Infinity) {
       const live = before?.phase === "auction";
       lot.soldAt = seconds() - (live ? 0 : 9);
       if (live) setTimeout(sound.gavel, 340);
+      call(amount ? `Sold for ${amount}!` : "No takers. Moving on!");
+      if (live && index + 1 < state.categories.length && !calm.matches) { // the curtains close before the next award
+        const since = state.since + JavlaGame.TIMES.sold - showcase.CLOSES * 1000;
+        const going = () => scene === "auction" && state?.phase === "sold" && state.award.index === index;
+        setTimeout(() => { if (going()) showcase.close({ canvas: $("lotShow"), clock: () => (now() - since) / 1000, going }); }, Math.max(0, since - now()));
+      }
     }
-    Object.assign(lot, { prop, count, sold: !!amount, people: state.players });
+    Object.assign(lot, { prop, count, amount, sold: !!amount, people: state.players });
     if (!selling) (function frame() {
       selling = scene === "auction" && !!state?.award;
       if (!selling) return;
@@ -912,10 +930,29 @@ const party = (() => {
       if ($("clock").textContent !== text) $("clock").textContent = text;
       $("clock").classList.toggle("hurry", !!ends && left <= 6);
       if (left !== heard && left && left <= 6) sound.tick();
+      if (ends && state.phase === "auction") {
+        const { amount } = state.award, ask = amount + RULES.raise;
+        if (left <= 6) call(left > 3 ? "Going once\u2026" : "Going twice\u2026", left > 3 ? 1 : 2);
+        else call(amount ? `${amount}! Do I hear ${ask}?` : `Who'll start at ${ask}?`);
+      }
       heard = left;
       saleroom.draw($("lotCanvas"), lot, calm.matches ? Math.floor(seconds() * 2) / 2 : seconds());
       requestAnimationFrame(frame);
     })();
+  }
+  // The award is brought out first, over the whole screen, until the host opens the bidding
+  let shown = null;
+  function present(index) {
+    const { since, players: people, categories } = state;
+    if (shown === since) return;
+    shown = since;
+    const { name, description, penalty, prop } = categories[index];
+    showcase.present({
+      canvas: $("lotShow"), people, lot: { name, description, penalty, prop, number: index + 1, of: categories.length },
+      clock: () => (now() - since) / 1000,
+      left: () => (state?.phase === "auction" && state.award.index === index ? (now() - state.since) / 1000 : null),
+      going: () => scene === "auction" && state?.award?.index === index && (shown === since)
+    });
   }
   $("closeAuctionBtn").onclick = () => send("closeAuction");
 
