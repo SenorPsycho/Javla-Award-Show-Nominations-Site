@@ -3,7 +3,6 @@
 (() => {
   const canvas = document.getElementById("road");
   const g = canvas.getContext("2d");
-  const still = matchMedia("(prefers-reduced-motion: reduce)");
   const HORIZON = 0.7, SHORE = 0.79, ROAD = 0.815;
   const SPEED = 0.2; // screen heights per second, at the roadside
   const INK = "#1c0d31";
@@ -208,10 +207,10 @@
     if (last !== undefined) clock += Math.min(0.1, Math.max(0, now - last) / 1000);
     last = now;
     if (canvas.offsetParent !== null || canvas.getClientRects().length) render(clock);
-    if (!still.matches) requestAnimationFrame(frame);
+    if (!calm.matches) requestAnimationFrame(frame);
   }
   build();
   requestAnimationFrame(frame);
   addEventListener("resize", () => { build(); render(clock); });
-  still.addEventListener("change", () => { last = undefined; if (!still.matches) requestAnimationFrame(frame); });
+  calm.addEventListener("change", () => { last = undefined; if (!calm.matches) requestAnimationFrame(frame); });
 })();

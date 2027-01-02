@@ -202,12 +202,11 @@ const party = (() => {
     ({ lobby, welcome, wheel, roulette, race, twist, present: auction, auction, sold: auction, limo: ride, gala, reveal, finale, lift: interlude, chase: interlude, moment, goodbye: farewell })[state.phase](before);
     show("onward", state.ready);
     if (!state.ready) return;
-    const atGate = state.phase === "welcome"; // here everyone sees the button, but only the host can press it
+    const atGate = state.phase === "welcome";
     $("onward").classList.toggle("gate", atGate);
-    show("onwardBtn", hosting() || atGate);
-    $("onwardBtn").disabled = !hosting();
+    show("onwardBtn", hosting());
     $("onwardBtn").textContent = state.phase === "wheel" && !state.wheel.open ? "Start the spins" : ONWARD[state.phase];
-    $("onwardWait").textContent = hosting() ? "" : atGate ? `Only ${hostName()} can press it.` : `Waiting for ${hostName()} to move the show on.`;
+    $("onwardWait").textContent = hosting() ? "" : `Waiting for ${hostName()} to move the show on.`;
   }
   function header() {
     $("progress").textContent = !state ? "" : state.code === "BOTS" ? "Practice with bots" : `${state.players.filter((p) => p.online).length} here`;
