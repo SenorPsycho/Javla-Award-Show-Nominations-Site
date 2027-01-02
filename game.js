@@ -1,5 +1,5 @@
-// The rules of the game. This one file runs on the lobby server and, for a practice
-// game, in the browser. It has no screens and no network code: it takes a game, an
+// The rules of the game. This one file runs on the lobby server and, for its numbers,
+// in the browser. It has no screens and no network code: it takes a game, an
 // action and the time, and changes the game.
 globalThis.JavlaGame = (() => {
   // ---------- Numbers to tune ----------

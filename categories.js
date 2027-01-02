@@ -1,4 +1,4 @@
-// The awards. The lobby and the practice game both use this list, in this order.
+// The awards, in the order they are given out.
 // prop: the golden trophy (controller, chair, cow, crown, stopwatch, duo, laugh, barbell or star).
 // penalty: what the winner has to do on stage. pair: the winner brings a partner up.
 globalThis.JAVLA_AWARDS = [
