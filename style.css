@@ -54,7 +54,9 @@ main { flex: 1; display: grid; padding: clamp(1rem, 3vh, 2.5rem) 1rem; }
 .big.alt { background: var(--cream); }
 .big.alt:hover { background: #fff; }
 .big:active { transform: translateY(2px); }
-.big:disabled { opacity: .5; cursor: default; }
+.big:disabled { opacity: .5; cursor: not-allowed; }
+.big:disabled:hover { background: var(--sun); }
+.big:disabled:active { transform: none; }
 
 #opening { align-self: stretch; margin-block: 0; justify-content: flex-start; padding-block: 5vh 3vh; gap: 4vh; }
 #startBtn { margin-top: auto; }
