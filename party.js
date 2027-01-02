@@ -136,6 +136,7 @@ const party = (() => {
   }
   function catchUp() {
     if (!waiting || busy) return;
+    if (state && TITLES[waiting.phase]?.after === state.phase && curtain !== waiting.since && !calm.matches) return coverUp();
     const before = state;
     state = waiting;
     waiting = null;
@@ -158,8 +159,31 @@ const party = (() => {
     }
     draw(before);
   }
+  // The cutscenes that end on a title. The title stays up until the host opens the next game.
+  const TITLES = {
+    lift: { after: "wheel", game: "roulette", enters: JavlaGame.TIMES.tableIn, title: "Roulette" },
+    chase: { after: "roulette", game: "slots", enters: JavlaGame.TIMES.machinesIn, title: "Slots" }
+  };
+  // Seconds since the host opened a game that comes in with an entrance
+  const sinceOpened = (name, enters) => (state?.[name]?.round === 1 ? (now() - state[name].opens + enters) / 1000 : null);
+  // The cutscene starts on top of the last game. Only once it hides everything does the page behind it change.
+  let curtain = null;
+  function coverUp() {
+    setBusy(true);
+    curtain = waiting.since;
+    show("onward", false);
+    titled(waiting);
+    setTimeout(() => setBusy(false), Math.max(0, curtain + interludes.COVERED * 1000 - now()));
+  }
+  function titled({ phase, since, players }) {
+    if (playingSince === since) return;
+    playingSince = since;
+    const { game, enters } = TITLES[phase];
+    const opened = () => sinceOpened(game, enters);
+    interludes[phase]({ people: players, clock: () => (now() - since) / 1000, opened, going: () => busy || (state?.phase === phase && state.since === since) || opened() !== null });
+  }
   const SCENE_OF = { lobby: "opening", sold: "auction", reveal: "stage", lift: "interlude", chase: "interlude" };
-  const ONWARD = { welcome: "Bring out the wheel", wheel: "To the roulette table", roulette: "To the slot machines", slots: "Continue the show", sold: "Call the limo", twist: "Start the auction" };
+  const ONWARD = { welcome: "Bring out the wheel", wheel: "To the roulette table", lift: "Open the table", chase: "Switch on the machines", roulette: "To the slot machines", slots: "Continue the show", sold: "Call the limo", twist: "Start the auction" };
   function draw(before) {
     go(SCENE_OF[state.phase] || state.phase);
     header();
@@ -354,11 +378,10 @@ const party = (() => {
   let playingSince = null;
   function interlude() {
     const { phase, since } = state;
-    $("interludeTitle").textContent = phase === "lift" ? "Going up" : "Run!";
+    $("interludeTitle").textContent = state.ready ? TITLES[phase].title : phase === "chase" ? "Run!" : "Going up";
     $("interludeText").textContent = phase === "lift" ? "Next stop: the high rollers' floor." : "The roulette ball got loose. Everyone to the slots!";
-    if (playingSince === since || calm.matches) return;
-    playingSince = since;
-    interludes[phase]({ people: state.players, clock: () => (now() - since) / 1000, going: () => scene === "interlude" && state?.since === since });
+    if (calm.matches) return;
+    titled(state);
   }
 
   // Seconds after it starts: two titles, then the curtains open on a countdown and the clip
@@ -541,16 +564,25 @@ const party = (() => {
     return dot;
   };
   function betClock() {
-    const ends = scene === "roulette" && state?.roulette?.ends;
+    const ends = scene === "roulette" && now() >= state?.roulette?.opens && state.roulette.ends;
     if (!ends) { $("betClock").textContent = ""; return; }
     const left = Math.max(0, Math.ceil((ends - now()) / 1000));
     $("betClock").textContent = `${left}s to bet`;
     $("betClock").classList.toggle("hurry", left <= 10);
   }
   setInterval(betClock, 250);
+  // While a game's first round is still coming in, its buttons wait
+  let entrance;
+  function entering(name, opens, redraw) {
+    const left = opens - now();
+    $(name).classList.toggle("entering", left > 0);
+    clearTimeout(entrance);
+    if (left > 0) entrance = setTimeout(() => state?.[name] && redraw(state), left + 30);
+  }
   let rolling = false;
   function roulette(before) {
-    const { round, history, spin, results, locked, bets } = state.roulette;
+    const { round, history, spin, results, locked, bets, opens } = state.roulette;
+    entering("roulette", opens, roulette);
     const mine = bets[state.you] || {};
     betClock();
     const stake = sum(mine);
@@ -600,7 +632,7 @@ const party = (() => {
       if (rolling) requestAnimationFrame(frame);
     })();
     crew.bets(before?.roulette, state.roulette);
-    crew.roulette(() => state?.roulette && { ...state.roulette, players: state.players, you: state.you });
+    crew.roulette(() => state?.roulette && { ...state.roulette, players: state.players, you: state.you, age: sinceOpened("roulette", JavlaGame.TIMES.tableIn) ?? Infinity });
   }
   $("lockBtn").onclick = () => send("lock");
   $("clearBtn").onclick = () => send("clearBets");
@@ -666,6 +698,7 @@ const party = (() => {
     seating = key;
     const right = narrow.matches ? [] : others.filter((_, i) => i % 2);
     const left = others.filter((p) => !right.includes(p));
+    others.forEach((p, i) => { machineOf(p).place = i; machineOf(p).li.style.setProperty("--place", i); });
     for (const [row, people] of [[$("leftRow"), left], [$("rightRow"), right]]) {
       row.replaceChildren(...people.map((p) => machineOf(p).li));
       row.style.setProperty("--across", left.length > 2 ? 2 : 1);
@@ -680,7 +713,10 @@ const party = (() => {
       if (scene !== "slots" || !state?.slots) return;
       for (const m of machines.values()) {
         if (m.still || !m.who) continue;
-        m.still = !wheels.slots(m.canvas, m, now()) && !m.held;
+        const age = calm.matches ? null : sinceOpened("slots", JavlaGame.TIMES.machinesIn);
+        const late = m.aloud ? 0 : 0.3 + m.place * 0.09; // one after the other
+        m.intro = age !== null && age < 5 ? { lit: Math.max(0, Math.min(1, (age - 1.5 - late) / 0.6)), walk: Math.max(0, Math.min(1, (age - 2.3 - late) / 1.1)) } : null;
+        m.still = !wheels.slots(m.canvas, m, now()) && !m.held && !m.intro;
         machinesRun ||= !m.still;
       }
       if (machinesRun) requestAnimationFrame(frame);
@@ -691,7 +727,8 @@ const party = (() => {
   document.fonts.load("25px Anton").finally(redrawMachines);
 
   function slots(before) {
-    const { round, stakes, locked, spins, reels, results, closed } = state.slots;
+    const { round, stakes, locked, spins, reels, results, closed, opens } = state.slots;
+    entering("slots", opens, slots);
     const you = state.you;
     const stake = stakes[you] || 0;
     const open = !closed && !locked.includes(you);

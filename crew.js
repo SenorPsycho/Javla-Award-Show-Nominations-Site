@@ -101,10 +101,14 @@ const crew = (() => {
       for (const [spot, amount] of Object.entries(placed)) if (amount > (before.bets[id]?.[spot] || 0)) thrown.push({ id, spot, at: seconds() + n++ * 0.13 });
     }
   }
+  let heard = Infinity; // how far into the entrance the sounds are
   function roulette(get) {
     loop("tableCrew", () => scene === "roulette" && !!get(), (g, w, h, t) => {
       table.tick(t);
-      const { players, locked, spin, results, you } = get();
+      const { players, locked, spin, results, you, age } = get();
+      const walking = !calm.matches && age < 5; // they come in from both sides, once the table is there
+      for (const [at, play] of [[0.5, sound.whoosh], [1.5, sound.chip], [1.9, sound.chip], [4.1, sound.fanfare]]) if (age < 9 && heard < at && age >= at) play();
+      heard = age;
       const rail = $("rail"), n = players.length;
       const rows = rail.clientWidth / n < 34 ? 2 : 1, perRow = Math.ceil(n / rows);
       const base = rail.offsetTop + rail.clientHeight;
@@ -120,10 +124,17 @@ const crew = (() => {
         const row = Math.floor(i / perRow), inRow = Math.min(perRow, n - row * perRow);
         const front = row === rows - 1;
         const x = rail.offsetLeft + rail.clientWidth / 2 + ((i % perRow) - (inRow - 1) / 2) * gap + (front ? 0 : gap * 0.25);
-        const at = table.to(p.id, x, base + size * 0.42 - (front ? 0 : size * 0.3), size);
+        const y = base + size * 0.42 - (front ? 0 : size * 0.3);
+        let at;
+        if (walking) {
+          const side = i % perRow < inRow / 2 ? -1 : 1, rank = side < 0 ? i % perRow : inRow - 1 - (i % perRow);
+          const from = side < 0 ? -size : w + size, k = clamp((age - 2 - (inRow / 2 - rank) * 0.09) / 1.3), share = 1 - (1 - k) ** 2;
+          at = { x: from + (x - from) * share, y, size, step: k > 0 && k < 1 ? Math.sin(t * 13 + i) * 0.11 : 0 };
+        } else at = table.to(p.id, x, y, size);
         const throwing = thrown.find((c) => c.id === p.id && now >= c.at);
-        const pose = { bob: idle(t, i), step: 0 };
-        if (results) {
+        const pose = { bob: idle(t, i) + Math.abs(at.step) * 0.15, step: at.step };
+        if (age > 4.1 && age < 5.9) pose.cheer = 0.7 + 0.3 * Math.sin(t * 9 + i);
+        else if (results) {
           const won = results[p.id];
           if (won > 0) pose.cheer = 0.75 + 0.25 * Math.sin(t * 10 + i);
           else if (won < 0) Object.assign(pose, { sad: true, l: [-0.13, 0.02], r: [0.13, 0.02] });

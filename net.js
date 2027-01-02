@@ -68,7 +68,7 @@ const net = (() => {
           return game.wheel.open && !game.wheel.spin && p !== me && act(p, { do: "spin" });
         },
         roulette() {
-          if (game.roulette.spin) return false;
+          if (game.roulette.spin || Date.now() < game.roulette.opens) return false;
           const p = others.find((x) => !game.roulette.locked[x.id]);
           if (!p) return false;
           for (let i = 0; i < 1 + Math.random() * 3; i++) {
@@ -78,7 +78,7 @@ const net = (() => {
           return act(p, { do: "lock" });
         },
         slots() {
-          const p = !game.slots.closed && others.find((x) => !game.slots.locked[x.id]);
+          const p = !game.slots.closed && Date.now() >= game.slots.opens && others.find((x) => !game.slots.locked[x.id]);
           if (!p) return false;
           const amount = any([0, ...Game.RULES.chips]);
           if (amount) act(p, { do: "stake", amount });
