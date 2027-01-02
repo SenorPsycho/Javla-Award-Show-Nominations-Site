@@ -15,6 +15,13 @@ function toAuction(s, points) {
   s.ids.forEach((id, i) => { s.game.players[i].points = points[i]; });
   s.game.ready = true;
   Game.act(s.game, s.host, { do: "onward" }, s.now);
+  openBids(s);
+}
+// The award is presented, and the host opens the bidding
+function openBids(s) {
+  assert.equal(s.game.phase, "present");
+  Game.tick(s.game, (s.now = s.game.timer.at));
+  Game.act(s.game, s.host, { do: "onward" }, s.now);
 }
 const bid = (s, i, on, amount) => Game.act(s.game, s.ids[i], { do: "bid", on: s.ids[on], amount }, s.now);
 const close = (s) => Game.act(s.game, s.host, { do: "closeAuction" }, s.now);
@@ -181,6 +188,12 @@ test("roulette runs its rounds, pays correctly and allows debt up to the limit",
   Game.tick(s.game, (s.now += TIMES.twist));
   assert.equal(s.game.phase, "twist", "bidding waits for the host");
   Game.act(s.game, s.host, { do: "onward" }, s.now);
+  refused(() => bid(s, 1, 1, 50), /closed/);
+  refused(() => Game.act(s.game, s.host, { do: "onward" }, s.now), /Not yet/);
+  Game.tick(s.game, (s.now += TIMES.present));
+  assert.equal(Game.tick(s.game, (s.now += 600000)), false, "nobody bids until the host opens it");
+  refused(() => Game.act(s.game, s.ids[1], { do: "onward" }, s.now), /Only the host/);
+  Game.act(s.game, s.host, { do: "onward" }, s.now);
   assert.equal(s.game.phase, "auction");
   a.points = -5;
   Game.act(s.game, b.id, { do: "clearDebt", id: a.id }, s.now);
@@ -287,7 +300,7 @@ test("the highest bid takes the award, and an outbid bidder gets their points ba
   assert.deepEqual(points(s), [0, 500, 300]);
   assert.equal(result(s).winner, "Player 1");
   assert.deepEqual(points(s), [0, 500, 300]);
-  assert.equal(s.game.phase, "auction", "the next award comes up by itself");
+  assert.equal(s.game.phase, "present", "the next award comes up by itself");
   assert.equal(s.game.award.index, 1);
 });
 
@@ -364,6 +377,7 @@ test("who bids and who wins stays secret until the envelope is opened", () => {
     assert.equal(look(i).players[0].points, 500, "a drop in points would give the bidder away");
   }
   result(s);
+  openBids(s);
   while (!s.game.ready) Game.tick(s.game, (s.now = s.game.timer.at));
   assert.deepEqual(look(1).categories[1].result, { sold: false, bid: 0 });
   onward(s);
@@ -438,7 +452,7 @@ test("the winner gets the stage for a speech, and nobody else does", () => {
   const s = lobby(3);
   toAuction(s, [500, 500, 500]);
   bid(s, 1, 1, 100);
-  for (let i = 0; i < 2; i++) { close(s); Game.tick(s.game, (s.now += TIMES.sold)); }
+  for (let i = 0; i < 2; i++) { if (i) openBids(s); close(s); Game.tick(s.game, (s.now += TIMES.sold)); }
   onward(s);
   const say = (i, line) => Game.act(s.game, s.ids[i], { do: "say", line }, s.now);
   refused(() => say(1, "early"), /isn't yours/);
@@ -463,7 +477,7 @@ test("a penalty can be mooed off, a duo comes up together, and the clip plays in
   s.game.categories = Game.freshAwards([{ name: "Cow", penalty: "moo" }, { name: "Duo", pair: true }]);
   s.game.moment = { after: 1, video: "clip.mp4", seconds: 20 };
   toAuction(s, [500, 500, 500]);
-  for (let i = 0; i < 2; i++) { bid(s, 1, 1, 100); close(s); Game.tick(s.game, (s.now += TIMES.sold)); }
+  for (let i = 0; i < 2; i++) { if (i) openBids(s); bid(s, 1, 1, 100); close(s); Game.tick(s.game, (s.now += TIMES.sold)); }
   onward(s);
   const act = (i, message) => Game.act(s.game, s.ids[i], message, s.now);
   act(0, { do: "openEnvelope" });

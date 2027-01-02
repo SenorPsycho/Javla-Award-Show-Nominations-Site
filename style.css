@@ -226,6 +226,22 @@ main { flex: 1; display: grid; padding: clamp(1rem, 3vh, 2.5rem) 1rem; }
 .pays li canvas { width: 40px; height: 40px; border-radius: 4px; background: #fff0dc; }
 
 /* ---------- Auction ---------- */
+.full { position: fixed; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
+#saleTitle { z-index: -1; }
+.presenting > :not(.full, .cat-name, .cat-desc) { visibility: hidden; }
+#auction:not(.presenting) .sale { animation: bids-in .6s .25s ease-out backwards; }
+@keyframes bids-in { from { opacity: 0; transform: translateY(40px); } }
+.sale-rules { animation: none; }
+.sale-rules .rules { position: fixed; left: 0; right: 0; top: 43vh; display: grid; grid-template-columns: repeat(3, min(13em, 20.5vw)); justify-content: center; gap: 1.1em; font-size: clamp(1.05rem, min(1.7vw, 3vh), 1.5rem); text-align: center; }
+.sale-rules .rules li { display: block; padding: .8em 1em .9em; border: 2px solid #d99a4e; border-radius: 10px; outline: 1px solid #d99a4e80; outline-offset: -8px; background: #1d0b2ef0; box-shadow: 0 10px 30px #0008; line-height: 1.3; }
+.sale-rules .rules b { display: block; margin-bottom: .1em; }
+.sale-rules .twist-power { position: fixed; left: 1rem; right: 1rem; top: 36.5vh; margin: 0; text-align: center; font-size: clamp(1.05rem, min(2vw, 3.2vh), 1.6rem); text-shadow: 0 0 6px #1d0b2e, 0 0 6px #1d0b2e; }
+@media (orientation: portrait) {
+  .sale-rules .rules { top: 38vh; grid-template-columns: min(26em, 90vw); gap: .5em; font-size: clamp(1rem, 2.4vw, 1.5rem); }
+  .sale-rules .rules li { padding: .35em 1em .55em; outline: 0; line-height: 1.2; }
+  .sale-rules .rules b { font-size: 1.3em; }
+  .sale-rules .twist-power { top: 31vh; }
+}
 #auction { gap: .5rem; }
 #auction .cat-name { font-size: clamp(1.8rem, 4.4vw, 3.4rem); text-shadow: 0 2px 12px #000a; }
 #auction .cat-desc { margin: -.3rem 0 0; }
@@ -450,7 +466,7 @@ dialog :focus-visible { outline-color: #b3155b; outline-offset: 1px; }
   .entering .cabinet, .entering .machines li, .entering #slotRound, .entering .mine > :not(.cabinet), .entering .pays { animation: none; }
   .entering .bet-now { display: none; }
   .entering .round-top, .entering #rouletteCanvas, .entering .cloth, .entering .spot, .entering .bets .note, .entering .bets .chips, .entering .bets .row { animation: none; }
-  .onward .big, .onward.gate .big, #wheelCanvas, .curtain, #moment::before, .beat, .roll li, .rules li, #welcome::before { animation: none; }
+  #auction:not(.presenting) .sale, .onward .big, .onward.gate .big, #wheelCanvas, .curtain, #moment::before, .beat, .roll li, .rules li, #welcome::before { animation: none; }
   .stars, .plate.firing::after, .busted #wheel, .busted .police::before, .busted .police::after { animation: none; }
   .set::after { transition: none; }
 }

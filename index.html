@@ -115,10 +115,11 @@
   </section>
 
   <section id="twist" class="scene" hidden>
+    <canvas id="saleTitle" class="full" aria-hidden="true" hidden></canvas>
     <h2 class="sr" tabindex="-1">One more thing</h2>
     <div class="beat neon"><span>Hold on to your points</span><b>There's a twist</b></div>
     <div class="beat neon"><span>Every award is</span><b>Up for auction</b></div>
-    <div class="beat"><ol class="rules">
+    <div class="beat sale-rules"><ol class="rules">
       <li><b>Bid</b> Nobody sees who's bidding. The highest bid takes the award.</li>
       <li><b>Hush</b> Winners stay secret until the award show.</li>
       <li><b>Debt</b> In debt? You can't bid, but someone else can win one for you.</li>
@@ -126,6 +127,7 @@
   </section>
 
   <section id="auction" class="scene" hidden>
+    <canvas id="lotShow" class="full" aria-hidden="true" hidden></canvas>
     <p id="lotCount" class="lot-count"></p>
     <h2 id="lotName" class="cat-name" tabindex="-1"></h2>
     <p id="lotDesc" class="cat-desc"></p>
@@ -284,6 +286,7 @@
 <script src="gate.js"></script>
 <script src="interludes.js"></script>
 <script src="goodbye.js"></script>
+<script src="showcase.js"></script>
 <script src="crew.js"></script>
 <script src="party.js"></script>
 </body>

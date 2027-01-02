@@ -17,8 +17,8 @@ globalThis.JavlaGame = (() => {
     raise: 50, // the least a bid must add to the one before
     looks: 15 // how many colours, and how many hats, there are to pick from (see characters.js)
   };
-  const TIMES = { countdown: 3650, welcome: 15500, wheelSpin: 6500, wheelRest: 3500, lift: 16500, tableIn: 6200, chase: 16000, machinesIn: 6200, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, slotsSpin: 5500, slotsRest: 4500, twist: 21500, auction: 25000, lastCall: 8000, sold: 6500, limo: 11600, speech: 75000, momentIntro: 10500 };
-  const VERSION = 7; // raise this when a change makes a show that is already running unreadable
+  const TIMES = { countdown: 3650, welcome: 15500, wheelSpin: 6500, wheelRest: 3500, lift: 16500, tableIn: 6200, chase: 16000, machinesIn: 6200, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, slotsSpin: 5500, slotsRest: 4500, twist: 20000, present: 7500, auction: 25000, lastCall: 8000, sold: 6500, limo: 11600, speech: 75000, momentIntro: 10500 };
+  const VERSION = 8; // raise this when a change makes a show that is already running unreadable
   const POWERS = ["clear", "steal"];
   const MOVES = ["raise", "bow", "cry", "moo"]; // what a winner can do on stage
   const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
@@ -242,14 +242,19 @@ globalThis.JavlaGame = (() => {
     openLot(game, 0, now);
   }
   const shown = (p) => p.shown ?? p.points;
+  // Every award is presented first. Nobody can bid until the host opens the bidding.
   function openLot(game, index, now) {
-    game.phase = "auction";
+    Object.assign(game, { phase: "present", ready: false, since: now });
     // top: the highest bid. owner placed (or stole) it, payer put up the points, on gets the award.
     game.award = { index, top: null, count: 0 };
-    game.timer = { at: now + TIMES.auction, next: "hammer" };
+    game.timer = { at: now + TIMES.present, next: "hold" };
+  }
+  function openBidding(game, now) {
+    Object.assign(game, { phase: "auction", ready: false, since: now, timer: { at: now + TIMES.auction, next: "hammer" } });
   }
   function hammer(game, now) {
     game.phase = "sold";
+    game.since = now;
     game.timer = { at: now + TIMES.sold, next: "settle" };
   }
   function settle(game, now) {
@@ -346,6 +351,7 @@ globalThis.JavlaGame = (() => {
         game.ready = false;
         return openTable(game, now);
       }
+      if (game.phase === "present") return openBidding(game, now);
       if (game.phase === "chase") {
         game.ready = false;
         return openMachines(game, now);
@@ -446,7 +452,7 @@ globalThis.JavlaGame = (() => {
     },
     clearDebt(game, me, { id }) {
       need(me.power === "clear", "You don't have that power-up.");
-      need(["auction", "sold"].includes(game.phase) && !game.ready, "You can't use that right now.");
+      need(["present", "auction"].includes(game.phase) || (game.phase === "sold" && !game.ready), "You can't use that right now.");
       const target = find(game, id);
       need(target && (debtOf(target) || shown(target) < 0), "They aren't in debt.");
       target.points = Math.max(0, target.points);
@@ -528,8 +534,8 @@ globalThis.JavlaGame = (() => {
       game.host = id;
     }
   };
-  const OPEN = new Set(["twist", "auction", "sold", "limo", "reveal", "moment", "finale", "goodbye"]); // the surprises are out
-  const SECRET = new Set(["auction", "sold", "limo", "reveal", "moment"]); // who bid and who won is not
+  const OPEN = new Set(["twist", "present", "auction", "sold", "limo", "reveal", "moment", "finale", "goodbye"]); // the surprises are out
+  const SECRET = new Set(["present", "auction", "sold", "limo", "reveal", "moment"]); // who bid and who won is not
   const HOST_ONLY = new Set(["start", "remove", "onward", "closeBets", "closeSlots", "closeAuction", "openEnvelope", "nextAward", "skipMoment", "goodbye", "again", "giveHost"]);
 
   function act(game, id, message, now) {
@@ -563,7 +569,7 @@ globalThis.JavlaGame = (() => {
         locked: Object.keys(roulette.locked), bets: roulette.bets, ends: roulette.spin ? null : game.timer?.at ?? null,
         stakes: Object.fromEntries(Object.entries(roulette.bets).map(([p, bets]) => [p, sum(bets)]))
       } : null,
-      award: phase === "reveal" ? award : ["auction", "sold"].includes(phase) ? {
+      award: phase === "reveal" ? award : ["present", "auction", "sold"].includes(phase) ? {
         index: award.index, amount: award.top?.amount || 0, count: award.count, ends: phase === "auction" ? game.timer.at : null,
         mine: award.top?.owner === id ? award.top.on : null, // only the highest bidder knows that they are
         paying: award.top?.payer === id ? award.top.amount : 0

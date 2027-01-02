@@ -96,6 +96,23 @@ const gate = (() => {
     g.fillStyle = linear(g, 0, 0, 0, h, ["#12061bb0", "#12061b30", "#12061b10", "#12061b70"]);
     g.fillRect(0, 0, w, h);
   }
+  // Both curtains. open: 0 when they meet in the middle, 1 when they hang at the sides.
+  // away: they come from outside the screen instead.
+  function curtains(g, w, h, drape, open, t, low, away) {
+    const dw = drape.width, strips = 24, sw = dw / strips, half = w / 2, wide = away ? half * (1 - open) : half + (dw - half) * open;
+    if (wide < 1) return;
+    for (const side of [-1, 1]) for (let i = 0; i < strips; i++) {
+      const k = i / strips, x = k * wide + Math.sin(t * 0.7 + k * 4) * h * 0.003 * k;
+      g.save();
+      if (side > 0) { g.translate(w, 0); g.scale(-1, 1); }
+      g.drawImage(drape, i * sw, 0, sw, drape.height, x, 0, wide / strips + h * 0.006, low);
+      g.restore();
+    }
+    for (const x of [wide, w - wide]) { // a gold rope down the inner edge of each
+      g.fillStyle = linear(g, x - h * 0.006, 0, x + h * 0.006, 0, GOLD);
+      g.fillRect(x - h * 0.005, 0, h * 0.01, low);
+    }
+  }
   // The swags across the top, with a gold fringe
   function swags(g, w, h) {
     const count = Math.max(3, Math.round(w / (h * 0.34)) | 1), wide = w / count, drop = Math.min(h * 0.11, wide * 0.6);
@@ -238,20 +255,7 @@ const gate = (() => {
       }
 
       // The curtains part as the scene comes up, and breathe a little after that
-      const open = smooth(clamp(t / 1.8)), dw = drape.width, strips = 24, sw = dw / strips, reach = c / dw;
-      for (const side of [-1, 1]) for (let i = 0; i < strips; i++) {
-        const k = i / strips, stretch = reach + (1 - reach) * open; // closed, they meet in the middle
-        const x = i * sw * stretch + Math.sin(t * 0.7 + k * 4) * h * 0.003 * k;
-        g.save();
-        if (side > 0) { g.translate(w, 0); g.scale(-1, 1); }
-        g.drawImage(drape, i * sw, 0, sw, drape.height, x, 0, sw * stretch + h * 0.006, floor + h * 0.005);
-        g.restore();
-      }
-      for (const side of [-1, 1]) { // a gold rope down the inner edge of each curtain
-        const x = side < 0 ? dw * (reach + (1 - reach) * open) : w - dw * (reach + (1 - reach) * open);
-        g.fillStyle = linear(g, x - h * 0.006, 0, x + h * 0.006, 0, GOLD);
-        g.fillRect(x - h * 0.005, 0, h * 0.01, floor + h * 0.005);
-      }
+      curtains(g, w, h, drape, smooth(clamp(t / 1.8)), t, floor + h * 0.005);
       g.drawImage(top, 0, 0);
 
       // The crew is the audience: backs to us, and now and then someone turns round
@@ -278,5 +282,5 @@ const gate = (() => {
       requestAnimationFrame(frame);
     })();
   }
-  return { play, unveil, UNVEIL };
+  return { play, unveil, UNVEIL, tools: { velvet, curtains, swags, cloth } };
 })();
