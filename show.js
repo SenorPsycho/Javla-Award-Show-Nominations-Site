@@ -1,6 +1,5 @@
 // Shared pieces of the show: scenes, the steel sign, the drift and things that fall from the sky.
 const $ = (id) => document.getElementById(id);
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 function el(tag, text, className) {
   const node = document.createElement(tag);
