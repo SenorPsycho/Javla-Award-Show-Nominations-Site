@@ -292,7 +292,7 @@ globalThis.JavlaGame = (() => {
     game.phase = "reveal";
     game.award = { index, opened: false, at: now, openedAt: null }; // at: when the host holds up this envelope
   }
-  // Winning in debt costs something else: a random punishment, a new one every time. A gift is always free of it
+  // Winning in debt costs something else: a random punishment, a new one every time. The award may be a gift; whoever gave it only paid the bid
   function punish(game, winner, result) {
     const all = globalThis.JAVLA_PUNISHMENTS || [], used = game.categories.map((c) => c.result?.punishment?.do);
     const fresh = all.filter((p) => !used.includes(p.do)), from = fresh.length ? fresh : all;
@@ -491,7 +491,7 @@ globalThis.JavlaGame = (() => {
       Object.assign(game.award, { opened: true, openedAt: now });
       const { result } = game.categories[game.award.index], winner = find(game, result.id);
       if (!result.id) return;
-      if (winner && debtOf(winner) && !result.gift) punish(game, winner, result);
+      if (winner && debtOf(winner)) punish(game, winner, result);
       game.award.speech = { ends: now + TIMES.envelope + TIMES.speech, line: "", said: 0, by: null, move: null, moves: 0, mover: null, mooed: false, punished: false };
       game.timer = { at: now + TIMES.envelope + TIMES.speech, next: "endSpeech" };
     },

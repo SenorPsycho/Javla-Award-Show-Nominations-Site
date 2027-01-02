@@ -14,7 +14,7 @@ The host moves the show on between these with a button, starting with the stop b
 
 ## Changing things
 
-- Punishments for winning an award in debt (gifts are free of them): `JAVLA_PUNISHMENTS` in `categories.js`
+- Punishments for winning an award in debt: `JAVLA_PUNISHMENTS` in `categories.js`
 - Wheel slices, rounds, chips, horse odds and the debt limit: `RULES` at the top of `game.js`
 - Awards, and the clip shown during the award show: `categories.js`
 - Colours and hats: `characters.js`
