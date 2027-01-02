@@ -461,14 +461,14 @@ globalThis.JavlaGame = (() => {
     },
     steal(game, me, _, now) {
       need(me.power === "steal", "You don't have that power-up.");
-      need(["auction", "sold"].includes(game.phase) && !game.ready, "You can steal while an award is up for auction.");
+      need(["auction", "sold"].includes(game.phase) && !game.ready, "You can steal an award while it is up for auction.");
       const { top } = game.award;
-      need(top, "There's no bid to steal yet.");
-      need(top.owner !== me.id, "That bid is already yours.");
+      need(top, "Nobody has bid on it yet, so there is nothing to steal.");
+      need(top.owner !== me.id, "It's already yours.");
       Object.assign(top, { owner: me.id, on: me.id, stolen: true }); // whoever paid for it still does
       game.award.count++;
-      if (game.phase === "auction") game.timer.at = Math.max(game.timer.at, now + TIMES.lastCall); // time to answer it
       me.power = null;
+      if (game.phase === "auction") hammer(game, now); // nobody gets to answer it: the award is theirs
       // Who did it stays out of this, as it would tell the room who leads
       game.news = { power: "steal", n: (game.news?.n || 0) + 1 };
     },
