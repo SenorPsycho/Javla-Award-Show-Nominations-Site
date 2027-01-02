@@ -21,6 +21,8 @@ const close = (s) => Game.act(s.game, s.host, { do: "closeAuction" }, s.now);
 const result = (s) => { if (s.game.phase === "auction") close(s); Game.tick(s.game, (s.now += TIMES.sold)); return s.game.categories[0].result; };
 // The host sends everyone on, and the cutscene plays out
 const onward = (s) => { Game.act(s.game, s.host, { do: "onward" }, s.now); Game.tick(s.game, (s.now = s.game.timer.at)); };
+// The intro plays out and the host brings out the wheel
+const toWheel = (s) => { Game.tick(s.game, (s.now = s.game.timer.at)); Game.act(s.game, s.host, { do: "onward" }, s.now); };
 const points = (s) => s.game.players.map((p) => p.points);
 
 test("a lobby holds 15 and starts with 2", () => {
@@ -66,7 +68,7 @@ test("in the lobby people can rename and leave, and the host role moves on", () 
 test("the host can start over in the middle of a show", () => {
   const s = lobby(3);
   Game.act(s.game, s.host, { do: "start" }, s.now);
-  Game.act(s.game, s.host, { do: "skip" }, s.now);
+  toWheel(s);
   Game.act(s.game, s.host, { do: "onward" }, s.now);
   Game.act(s.game, s.game.wheel.order[0], { do: "spin" }, s.now);
   Game.act(s.game, s.host, { do: "again" }, s.now);
@@ -81,6 +83,10 @@ test("everyone spins the wheel exactly once, in turn", () => {
   const s = lobby(15);
   Game.act(s.game, s.host, { do: "start" }, s.now);
   Game.tick(s.game, (s.now += TIMES.countdown + TIMES.welcome));
+  assert.equal(Game.tick(s.game, (s.now += 600000)), false, "the intro waits for the host");
+  assert.deepEqual([s.game.phase, Game.view(s.game, s.ids[3], s.now).ready], ["welcome", true]);
+  refused(() => Game.act(s.game, s.ids[1], { do: "onward" }, s.now), /Only the host/);
+  Game.act(s.game, s.host, { do: "onward" }, s.now);
   assert.equal(s.game.phase, "wheel");
   refused(() => Game.act(s.game, s.game.wheel.order[0], { do: "spin" }, s.now), /hasn't started/);
   refused(() => Game.act(s.game, s.ids[1], { do: "onward" }, s.now), /Only the host/);
@@ -115,7 +121,7 @@ test("the wheel turns the way it was swiped", () => {
   for (const [way, kept] of [[-1, -1], [1, 1], [undefined, 1], ["x", 1]]) {
     const s = lobby(2);
     Game.act(s.game, s.host, { do: "start" }, 0);
-    Game.act(s.game, s.host, { do: "skip" }, 0);
+    toWheel(s);
     Game.act(s.game, s.host, { do: "onward" }, 0);
     Game.act(s.game, s.game.wheel.order[0], { do: "spin", way }, 0);
     assert.equal(s.game.wheel.spin.way, kept);
@@ -385,7 +391,7 @@ test("a surprise stays secret, even from its owner, until the end", () => {
   s.game.mystery = ["steal", "clear"];
   s.game.players[1].power = "steal";
   const look = (i) => Game.view(s.game, s.ids[i], 0);
-  Game.act(s.game, s.host, { do: "skip" }, 0);
+  toWheel(s);
   for (const i of [0, 1, 2]) for (const secret of ["token", "steal", "clear"]) assert.ok(!JSON.stringify(look(i)).includes(secret), secret);
   assert.equal(look(1).players[1].mystery, true);
   toAuction(s, [10, 10, 10]);
