@@ -58,7 +58,6 @@
       <li><b>Spin</b> One wheel. One spin each.</li>
       <li><b>Gamble</b> Three rounds of roulette, then three on the slots. You can go into debt.</li>
     </ol></div>
-    <button type="button" class="plain take-host" hidden>Take over as host</button>
   </section>
 
   <section id="wheel" class="scene" hidden>
@@ -69,6 +68,7 @@
   </section>
 
   <section id="roulette" class="scene" hidden>
+    <p id="betNow" class="bet-now">Bet now, folks!</p>
     <div class="round-top">
       <h2 id="roundTitle" class="round" tabindex="-1"></h2>
       <p id="betClock" class="bet-clock" role="timer"></p>
@@ -93,6 +93,7 @@
 
   <section id="slots" class="scene" hidden>
     <h2 id="slotRound" class="round" tabindex="-1"></h2>
+    <p class="pull-it" aria-hidden="true">Pull it, folks!</p>
     <div class="floor">
       <ul id="leftRow" class="machines" aria-label="Other players' machines"></ul>
       <div class="mine">
@@ -230,6 +231,7 @@
 <div id="onward" class="onward" hidden>
   <button type="button" id="onwardBtn" class="big"></button>
   <p id="onwardWait"></p>
+  <button type="button" class="small take-host" hidden>Take over as host</button>
 </div>
 
 <div class="fx police" aria-hidden="true"></div>

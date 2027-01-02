@@ -20,7 +20,13 @@ const bid = (s, i, on, amount) => Game.act(s.game, s.ids[i], { do: "bid", on: s.
 const close = (s) => Game.act(s.game, s.host, { do: "closeAuction" }, s.now);
 const result = (s) => { if (s.game.phase === "auction") close(s); Game.tick(s.game, (s.now += TIMES.sold)); return s.game.categories[0].result; };
 // The host sends everyone on, and the cutscene plays out
-const onward = (s) => { Game.act(s.game, s.host, { do: "onward" }, s.now); Game.tick(s.game, (s.now = s.game.timer.at)); };
+const onward = (s) => {
+  Game.act(s.game, s.host, { do: "onward" }, s.now);
+  Game.tick(s.game, (s.now = s.game.timer.at));
+  if (!["lift", "chase"].includes(s.game.phase)) return;
+  Game.act(s.game, s.host, { do: "onward" }, s.now); // these end on a title, which the host takes down
+  s.now = (s.game.roulette?.opens > s.now ? s.game.roulette : s.game.slots).opens;
+};
 // The intro plays out and the host brings out the wheel
 const toWheel = (s) => { Game.tick(s.game, (s.now = s.game.timer.at)); Game.act(s.game, s.host, { do: "onward" }, s.now); };
 const points = (s) => s.game.players.map((p) => p.points);
@@ -114,7 +120,15 @@ test("everyone spins the wheel exactly once, in turn", () => {
   assert.equal(s.game.phase, "lift");
   refused(() => Game.act(s.game, s.host, { do: "onward" }, s.now), /Not yet/);
   Game.tick(s.game, (s.now += TIMES.lift));
+  assert.equal(Game.tick(s.game, (s.now += 600000)), false, "the title stays until the host opens the table");
+  assert.deepEqual([s.game.phase, s.game.ready], ["lift", true]);
+  refused(() => Game.act(s.game, s.ids[1], { do: "onward" }, s.now), /Only the host/);
+  Game.act(s.game, s.host, { do: "onward" }, s.now);
   assert.equal(s.game.phase, "roulette");
+  refused(() => Game.act(s.game, s.ids[1], { do: "bet", spot: "red", amount: 10 }, s.now), /isn't open/);
+  refused(() => Game.act(s.game, s.ids[1], { do: "lock" }, s.now), /isn't open/);
+  s.now += TIMES.tableIn;
+  Game.act(s.game, s.ids[1], { do: "lock" }, s.now);
 });
 
 test("the wheel turns the way it was swiped", () => {
@@ -132,7 +146,7 @@ test("roulette runs its rounds, pays correctly and allows debt up to the limit",
   const s = lobby(2);
   s.game.phase = "roulette";
   s.game.wheel = { spin: null };
-  s.game.roulette = { round: 1, history: [], bets: {}, locked: {}, spin: null, results: null };
+  s.game.roulette = { round: 1, history: [], opens: 0, bets: {}, locked: {}, spin: null, results: null };
   const [a, b] = s.game.players;
   for (let round = 1; round <= RULES.rounds; round++) {
     assert.equal(s.game.roulette.round, round);
@@ -155,6 +169,7 @@ test("roulette runs its rounds, pays correctly and allows debt up to the limit",
   }
   onward(s);
   assert.equal(s.game.phase, "slots");
+  refused(() => Game.act(s.game, a.id, { do: "pull" }, s.now - 1), /aren't on/);
   for (let i = 0; i < RULES.slotRounds; i++) {
     Game.act(s.game, a.id, { do: "closeSlots" }, s.now);
     Game.tick(s.game, (s.now += TIMES.slotsRest));
@@ -195,7 +210,7 @@ test("roulette: the betting clock spins one number for the whole table, and chip
 test("slots: sit out, play on in debt, and get paid what the reels say", () => {
   const s = lobby(3);
   s.game.phase = "slots";
-  s.game.slots = { round: 1, stakes: {}, locked: {}, spins: {}, reels: {}, results: {}, closed: false };
+  s.game.slots = { round: 1, opens: 0, stakes: {}, locked: {}, spins: {}, reels: {}, results: {}, closed: false };
   const [a, b, c] = s.game.players;
   Object.assign(a, { points: RULES.slotMin * 4 });
   Object.assign(b, { points: -100 });
@@ -231,7 +246,7 @@ test("slots: sit out, play on in debt, and get paid what the reels say", () => {
 test("slots: the host can move on, unplayed bets come back, and leavers don't hold up the round", () => {
   const s = lobby(3);
   s.game.phase = "slots";
-  s.game.slots = { round: 1, stakes: {}, locked: {}, spins: {}, reels: {}, results: {}, closed: false };
+  s.game.slots = { round: 1, opens: 0, stakes: {}, locked: {}, spins: {}, reels: {}, results: {}, closed: false };
   const [a, b, c] = s.game.players;
   const act = (p, message) => Game.act(s.game, p.id, message, s.now);
   act(a, { do: "stake", amount: 100 });

@@ -384,7 +384,21 @@ const wheels = (() => {
     const pull = m.hand ?? leverAt(ran);
     lever(g, pull);
 
+    const { intro } = m; // while the machines are coming in: the lights, then whoever plays it walks up
+    if (intro && intro.lit < 1) {
+      g.globalCompositeOperation = "source-atop";
+      g.fillStyle = `rgba(13, 4, 22, ${intro.lit > 0 && Math.sin(intro.lit * 34) > 0 ? 0.1 : 0.72})`;
+      g.fillRect(-200, -200, 400, 400);
+      g.globalCompositeOperation = "source-over";
+    }
     if (!m.who) return false;
+    if (intro && intro.walk < 1) {
+      const x = 235 - 105 * intro.walk;
+      g.globalAlpha = Math.min(1, intro.walk * 5);
+      if (intro.walk > 0) cast.draw(g, x, 114, 160, m.who, { step: Math.sin(now / 75) * 0.12, bob: Math.abs(Math.sin(now / 75)) * 0.02 }, now / 1000);
+      g.globalAlpha = 1;
+      return true;
+    }
 
     // Whoever is playing stands beside it with a hand on the lever, until the reels are rolling
     const tall = 160, px = 130, pose = {};
