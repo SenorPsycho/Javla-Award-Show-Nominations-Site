@@ -57,14 +57,14 @@ const showcase = (() => {
   };
 
   // Runs a full screen scene. left: seconds since the next part began, or null before that.
-  function run(canvas, { clock, left, going, sounds = [], paint }) {
+  function run(canvas, { clock, left, going, sounds = [], paint, hall = "auction" }) {
     const mine = ++playing;
     let g, w, h, made;
     const size = () => {
       g = fit(canvas);
       w = canvas.width;
       h = canvas.height;
-      made = { hall: sheet(w, h, room.auction), drape: sheet(Math.round(w < h ? w * 0.09 : Math.max(h * 0.16, w * 0.13)), h, velvet), top: sheet(w, h, swags) };
+      made = { hall: sheet(w, h, room[hall]), drape: sheet(Math.round(w < h ? w * 0.09 : Math.max(h * 0.16, w * 0.13)), h, velvet), top: sheet(w, h, swags) };
     };
     size();
     addEventListener("resize", size);
@@ -88,19 +88,30 @@ const showcase = (() => {
     })();
   }
 
+  // Where the front row sits: [x, y, size] for each
+  function seats(w, h, people) {
+    const n = people.length, rows = w < h && n > 7 ? 2 : 1, per = Math.ceil(n / rows) || 1;
+    const tall = Math.min(h * 0.17, (w * 0.96) / per / 0.66);
+    return people.map((_, i) => {
+      const r = Math.floor(i / per), many = Math.min(per, n - r * per);
+      return [w / 2 + ((i % per) - (many - 1) / 2) * tall * 0.74, h * 0.87 + tall * 0.42 - (rows - 1 - r) * tall * 0.34, tall];
+    });
+  }
   // The front row, behind a rail. Now and then one of them turns round.
   function crowd(g, w, h, t, people, cheer) {
-    const n = people.length, rows = w < h && n > 7 ? 2 : 1, per = Math.ceil(n / rows), rail = h * 0.87;
-    const tall = Math.min(h * 0.17, (w * 0.96) / per / 0.66), turning = (Math.floor(t / 2.8) * 7) % n, beat = (t % 2.8) / 2.8;
-    for (let r = 0; r < rows; r++) people.slice(r * per, (r + 1) * per).forEach((p, j, row) => {
-      const i = r * per + j, facing = !cheer && i === turning && beat > 0.2 && beat < 0.8;
-      const x = w / 2 + (j - (row.length - 1) / 2) * tall * 0.74;
-      cast.draw(g, x, rail + tall * 0.42 - (rows - 1 - r) * tall * 0.34, tall, p, { back: !facing, cheer: cheer * (0.75 + 0.25 * Math.sin(t * 8 + i)), bob: 0.008 * Math.sin(t * 1.6 + i) + cheer * 0.03 * Math.abs(Math.sin(t * 7 + i)) }, t + i);
+    const turning = (Math.floor(t / 2.8) * 7) % people.length, beat = (t % 2.8) / 2.8, places = seats(w, h, people);
+    people.forEach((p, i) => {
+      const facing = !cheer && i === turning && beat > 0.2 && beat < 0.8, [x, y, tall] = places[i];
+      cast.draw(g, x, y, tall, p, { back: !facing, cheer: cheer * (0.75 + 0.25 * Math.sin(t * 8 + i)), bob: 0.008 * Math.sin(t * 1.6 + i) + cheer * 0.03 * Math.abs(Math.sin(t * 7 + i)) }, t + i);
     });
-    g.fillStyle = linear(g, 0, rail, 0, h, ["#4a1440", "#1a0826"]);
-    g.fillRect(0, rail, w, h - rail);
-    g.fillStyle = linear(g, 0, rail, 0, rail + h * 0.012, ["#fff1b8", "#d99a4e", "#7a3a1c"]);
-    g.fillRect(0, rail, w, h * 0.012);
+    rail(g, w, h);
+  }
+  function rail(g, w, h) {
+    const y = h * 0.87;
+    g.fillStyle = linear(g, 0, y, 0, h, ["#4a1440", "#1a0826"]);
+    g.fillRect(0, y, w, h - y);
+    g.fillStyle = linear(g, 0, y, 0, y + h * 0.012, ["#fff1b8", "#d99a4e", "#7a3a1c"]);
+    g.fillRect(0, y, w, h * 0.012);
   }
   function beams(g, w, h, t, x, y, wide) { // two soft spotlights that settle on one place
     for (const side of [-1, 1]) {
@@ -266,5 +277,5 @@ const showcase = (() => {
       }
     });
   }
-  return { title, present, close, CLOSES: 1.2 };
+  return { title, present, close, CLOSES: 1.2, tools: { run, seats, crowd, rail, beams, badge, words, lines } };
 })();

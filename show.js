@@ -10,12 +10,12 @@ function el(tag, text, className) {
 }
 
 // ---------- Scenes ----------
-const SCENES = ["opening", "welcome", "wheel", "roulette", "slots", "twist", "auction", "limo", "stage", "finale", "interlude", "moment", "goodbye"];
+const SCENES = ["opening", "welcome", "wheel", "roulette", "slots", "twist", "auction", "limo", "gala", "stage", "finale", "interlude", "moment", "goodbye"];
 let scene = "opening";
 function go(next) {
   const changed = scene !== next;
   scene = next;
-  if (next !== "twist" && next !== "limo") casino.enter({ auction: "auction", stage: "gala", moment: "gala", finale: "gala", goodbye: "gala" }[next] || "casino");
+  if (next !== "twist" && next !== "limo") casino.enter({ auction: "auction", gala: "gala", stage: "gala", moment: "gala", finale: "gala", goodbye: "gala" }[next] || "casino");
   for (const s of SCENES) $(s).hidden = s !== next;
   document.body.classList.toggle("in-casino", next !== "opening");
   document.body.classList.toggle("playing", next !== "opening" && next !== "welcome");
@@ -119,23 +119,6 @@ function paint(name) {
   g.textBaseline = "middle";
   g.fillText("? ? ?", g.canvas.width / 2, h * 0.52);
 }
-// Sprays across the sign, slightly out of order, until the name is shot through it.
-async function shootName(name) {
-  const plate = blankSign(cells(name));
-  if (calm.matches) return punch(plate, plate.holes);
-  plate.holes.sort((a, b) => a.spray - b.spray);
-  const burst = Math.ceil(plate.holes.length / 34);
-  $("plate").classList.add("firing");
-  sound.duck();
-  for (let i = 0; i < plate.holes.length; i += burst) {
-    punch(plate, plate.holes.slice(i, i + burst));
-    sound.shot();
-    await wait(85);
-  }
-  $("plate").classList.remove("firing");
-  await wait(350);
-}
-
 // ---------- Drift ----------
 // A car slides across the screen from above and its tyre smoke hides the scene change.
 const puff = document.createElement("canvas");

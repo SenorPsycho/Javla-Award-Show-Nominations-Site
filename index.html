@@ -156,7 +156,12 @@
     <p class="cat-desc">Next stop: the red carpet, and the winners.</p>
   </section>
 
+  <section id="gala" class="scene" hidden>
+    <h2 class="cat-name" tabindex="-1">Welcome to the Jävla Award Show</h2>
+    <canvas id="galaShow" class="full" aria-hidden="true" hidden></canvas>
+  </section>
   <section id="stage" class="scene" hidden>
+    <canvas id="awardShow" class="full" aria-hidden="true" hidden></canvas>
     <h2 id="catName" class="cat-name" tabindex="-1"></h2>
     <div id="plate" class="plate"><canvas id="matrix" class="matrix" aria-hidden="true"></canvas></div>
     <div class="outcome"><p id="passed" class="passed" hidden></p><ul id="verdict" class="verdict" aria-live="polite"></ul></div>
@@ -174,7 +179,7 @@
         <button type="button" id="thanksBtn" class="small">I'm done</button>
       </div>
     </form>
-    <div class="row">
+    <div class="row buttons">
       <button type="button" id="envelopeBtn" class="big">Open the envelope</button>
       <button type="button" class="plain take-host" hidden>Take over as host</button>
       <button type="button" class="plain restart" hidden>Start over</button>
@@ -287,6 +292,7 @@
 <script src="interludes.js"></script>
 <script src="goodbye.js"></script>
 <script src="showcase.js"></script>
+<script src="premiere.js"></script>
 <script src="crew.js"></script>
 <script src="party.js"></script>
 </body>

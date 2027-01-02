@@ -17,8 +17,8 @@ globalThis.JavlaGame = (() => {
     raise: 50, // the least a bid must add to the one before
     looks: 15 // how many colours, and how many hats, there are to pick from (see characters.js)
   };
-  const TIMES = { countdown: 3650, welcome: 15500, wheelSpin: 6500, wheelRest: 3500, lift: 16500, tableIn: 6200, chase: 16000, machinesIn: 6200, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, slotsSpin: 5500, slotsRest: 4500, twist: 20000, present: 7500, auction: 25000, lastCall: 8000, sold: 6500, limo: 11600, speech: 75000, momentIntro: 10500 };
-  const VERSION = 8; // raise this when a change makes a show that is already running unreadable
+  const TIMES = { countdown: 3650, welcome: 15500, wheelSpin: 6500, wheelRest: 3500, lift: 16500, tableIn: 6200, chase: 16000, machinesIn: 6200, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, slotsSpin: 5500, slotsRest: 4500, twist: 20000, present: 7500, gala: 17500, envelope: 8600, auction: 25000, lastCall: 8000, sold: 6500, limo: 11600, speech: 75000, momentIntro: 10500 };
+  const VERSION = 9; // raise this when a change makes a show that is already running unreadable
   const POWERS = ["clear", "steal"];
   const MOVES = ["raise", "bow", "cry", "moo"]; // what a winner can do on stage
   const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
@@ -268,17 +268,15 @@ globalThis.JavlaGame = (() => {
   }
   const refund = (game) => { const { top } = game.award; if (top) find(game, top.payer).points += top.amount; };
   // The award show: the winners come out one at a time, when the host opens each envelope.
-  function openShow(game) {
-    game.phase = "reveal";
-    game.award = { index: 0, opened: false };
-    game.timer = null;
+  function openShow(game, now) { // welcome to the award show; then it waits for the host
+    Object.assign(game, { phase: "gala", since: now, ready: false, award: null, timer: { at: now + TIMES.gala, next: "hold" } });
   }
-  function nextEnvelope(game) {
-    const index = game.award.index + 1;
+  function nextEnvelope(game, now) {
+    const index = game.award ? game.award.index + 1 : 0;
     game.timer = null;
     if (index >= game.categories.length) { game.phase = "finale"; return; }
     game.phase = "reveal";
-    game.award = { index, opened: false };
+    game.award = { index, opened: false, at: now, openedAt: null }; // at: when the host holds up this envelope
   }
   // Whoever won has the stage for a while, unless they or the host cut it short.
   function endSpeech(game) {
@@ -352,6 +350,10 @@ globalThis.JavlaGame = (() => {
         return openTable(game, now);
       }
       if (game.phase === "present") return openBidding(game, now);
+      if (game.phase === "gala") {
+        game.ready = false;
+        return nextEnvelope(game, now);
+      }
       if (game.phase === "chase") {
         game.ready = false;
         return openMachines(game, now);
@@ -475,10 +477,10 @@ globalThis.JavlaGame = (() => {
     },
     openEnvelope(game, me, _, now) {
       need(game.phase === "reveal" && !game.award.opened, "That envelope is already open.");
-      game.award.opened = true;
+      Object.assign(game.award, { opened: true, openedAt: now });
       if (!game.categories[game.award.index].result.id) return;
-      game.award.speech = { ends: now + TIMES.speech, line: "", said: 0, by: null, move: null, moves: 0, mover: null, mooed: false };
-      game.timer = { at: now + TIMES.speech, next: "endSpeech" };
+      game.award.speech = { ends: now + TIMES.envelope + TIMES.speech, line: "", said: 0, by: null, move: null, moves: 0, mover: null, mooed: false };
+      game.timer = { at: now + TIMES.envelope + TIMES.speech, next: "endSpeech" };
     },
     say(game, me, { line }) {
       needStage(game, me);
@@ -506,14 +508,14 @@ globalThis.JavlaGame = (() => {
     },
     nextAward(game, me, _, now) {
       need(game.phase === "reveal" && game.award.opened, "Open the envelope first.");
-      if (!game.moment?.video || game.award.index + 1 !== game.moment.after) return nextEnvelope(game);
+      if (!game.moment?.video || game.award.index + 1 !== game.moment.after) return nextEnvelope(game, now);
       game.phase = "moment";
       game.since = now;
       game.timer = { at: now + TIMES.momentIntro + game.moment.seconds * 1000 + 1500, next: "nextEnvelope" };
     },
-    skipMoment(game) {
+    skipMoment(game, me, _, now) {
       need(game.phase === "moment", "There is nothing to skip.");
-      nextEnvelope(game);
+      nextEnvelope(game, now);
     },
     goodbye(game, me, _, now) {
       need(game.phase === "finale", "The show isn't over yet.");
@@ -534,8 +536,8 @@ globalThis.JavlaGame = (() => {
       game.host = id;
     }
   };
-  const OPEN = new Set(["twist", "present", "auction", "sold", "limo", "reveal", "moment", "finale", "goodbye"]); // the surprises are out
-  const SECRET = new Set(["present", "auction", "sold", "limo", "reveal", "moment"]); // who bid and who won is not
+  const OPEN = new Set(["twist", "present", "auction", "sold", "limo", "gala", "reveal", "moment", "finale", "goodbye"]); // the surprises are out
+  const SECRET = new Set(["present", "auction", "sold", "limo", "gala", "reveal", "moment"]); // who bid and who won is not
   const HOST_ONLY = new Set(["start", "remove", "onward", "closeBets", "closeSlots", "closeAuction", "openEnvelope", "nextAward", "skipMoment", "goodbye", "again", "giveHost"]);
 
   function act(game, id, message, now) {

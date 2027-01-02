@@ -30,6 +30,12 @@ const result = (s) => { if (s.game.phase === "auction") close(s); Game.tick(s.ga
 const onward = (s) => {
   Game.act(s.game, s.host, { do: "onward" }, s.now);
   Game.tick(s.game, (s.now = s.game.timer.at));
+  if (s.game.phase === "gala") { // the award show opens, and the first envelope waits for the host
+    refused(() => Game.act(s.game, s.host, { do: "onward" }, s.now), /Not yet/);
+    Game.tick(s.game, (s.now = s.game.timer.at));
+    refused(() => Game.act(s.game, s.ids[1], { do: "onward" }, s.now), /Only the host/);
+    return Game.act(s.game, s.host, { do: "onward" }, s.now);
+  }
   if (!["lift", "chase"].includes(s.game.phase)) return;
   Game.act(s.game, s.host, { do: "onward" }, s.now); // these end on a title, which the host takes down
   s.now = (s.game.roulette?.opens > s.now ? s.game.roulette : s.game.slots).opens;
@@ -465,7 +471,7 @@ test("the winner gets the stage for a speech, and nobody else does", () => {
   assert.deepEqual([award.speech.line, award.speech.said, award.speech.move, categories[0].result.id], ["Thank you", 1, "bow", s.ids[1]]);
   say(1, "x".repeat(500));
   assert.equal(s.game.award.speech.line.length, 140);
-  Game.tick(s.game, (s.now += TIMES.speech));
+  Game.tick(s.game, (s.now += TIMES.envelope + TIMES.speech));
   refused(() => say(1, "one more"), /isn't yours/);
   Game.act(s.game, s.host, { do: "nextAward" }, s.now);
   Game.act(s.game, s.host, { do: "openEnvelope" }, s.now);
