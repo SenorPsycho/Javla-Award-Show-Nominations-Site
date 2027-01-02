@@ -261,7 +261,7 @@ function busted() {
 // The bigger the prize, the heavier the rain.
 function chipRain(prize) {
   sound.win();
-  sound.chips(Math.min(38, 14 + prize / 60));
+  sound.chips(Math.min(38, 14 + prize / 600));
   const faces = [["#c9233f", "#fff0dc"], ["#7a2bb0", "#fff0dc"], ["#1f8a5b", "#fff0dc"], ["#1a0c24", "#ffcb72"], ["#ffb35c", "#1d0b2e"]].map(([body, trim]) => {
     const face = document.createElement("canvas"); // drawn once, then stamped
     face.width = face.height = 160;
@@ -282,7 +282,7 @@ function chipRain(prize) {
     return face;
   });
   const small = innerWidth < 720 ? 0.65 : 1;
-  rain({ count: Math.min(220, 50 + prize / 7) * small, seconds: 3.4, delay: 1.5, showing: () => scene === "wheel" },
+  rain({ count: Math.min(220, 50 + prize / 70) * small, seconds: 3.4, delay: 1.5, showing: () => scene === "wheel" },
     (i) => ({ face: faces[i % 5], size: (46 + Math.random() * 44) * (small + 0.1), spin: (Math.random() - 0.5) * 5, fall: innerHeight * (0.65 + Math.random() * 0.5) }),
     (g, { face, size }) => g.drawImage(face, -size / 2, -size / 2, size, size));
 }

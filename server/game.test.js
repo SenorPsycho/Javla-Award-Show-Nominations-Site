@@ -1,8 +1,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 require("../game.js");
+require("../categories.js");
 const Game = globalThis.JavlaGame;
 const { RULES, TIMES } = Game;
+// Small numbers keep the sums below easy to follow
+Object.assign(RULES, { startPoints: 1000, maxDebt: 1000, bidMin: 500, raise: 50, chips: [50, 100, 250, 500], wheel: RULES.wheel.map((x) => (x === "?" ? x : x / 10)) });
 
 function lobby(count, awards = 2) {
   const game = Game.create("TEST", Array.from({ length: awards }, (_, i) => ({ name: `Award ${i + 1}`, description: "" })));
@@ -244,9 +247,9 @@ test("races: one horse each, the same race for all, and the winner pays its odds
   act(a, { do: "back", horse: 0, amount: 1500 });
   act(a, { do: "back", horse: 3, amount: 500 }); // everything moves to the other horse
   assert.deepEqual(s.game.race.bets[a.id], { horse: 3, amount: 2000 });
-  refused(() => act(a, { do: "back", horse: 3, amount: 1 }), /up to 2000/);
-  act(b, { do: "back", horse: 1, amount: RULES.raceMin }); // even in debt
-  refused(() => act(b, { do: "back", horse: 1, amount: 5 }), /up to 500/);
+  refused(() => act(a, { do: "back", horse: 3, amount: 1001 }), /up to 3000/);
+  act(b, { do: "back", horse: 1, amount: 500 }); // even in debt
+  refused(() => act(b, { do: "back", horse: 1, amount: 401 }), /up to 900/);
   act(d, { do: "back", horse: 2 }); // picked one, but never bet on it
   for (const p of [a, b, c]) act(p, { do: "lock" });
   refused(() => act(a, { do: "back", horse: 3 }), /locked in/);
@@ -265,7 +268,7 @@ test("races: one horse each, the same race for all, and the winner pays its odds
   assert.equal(b.points, first === 1 ? -100 + 500 * odds[1] : -600);
   assert.deepEqual([c.points, d.points, Object.keys(s.game.race.results)], [0, 300, [a.id, b.id]]);
   Game.tick(s.game, (s.now += TIMES.raceRest));
-  assert.deepEqual([s.game.race.round, s.game.race.winners, s.game.race.bets], [1, [first], { [a.id]: { horse: 3, amount: 2000 }, [b.id]: { horse: 1, amount: RULES.raceMin } }]);
+  assert.deepEqual([s.game.race.round, s.game.race.winners, s.game.race.bets], [1, [first], { [a.id]: { horse: 3, amount: 2000 }, [b.id]: { horse: 1, amount: 500 } }]);
   assert.ok(s.game.ready, "one race, then the host moves the show on");
 });
 
@@ -314,15 +317,48 @@ test("the highest bid takes the award, and an outbid bidder gets their points ba
   assert.equal(s.game.award.index, 1);
 });
 
-test("a bid for someone in debt has to cover the debt, and clears it", () => {
-  const s = lobby(2);
-  toAuction(s, [300, -200]);
-  refused(() => bid(s, 1, 1, 50), /that many/);
-  refused(() => bid(s, 0, 1, 150), /cover their debt of 200/);
-  bid(s, 0, 1, 200);
-  const r = result(s);
-  assert.deepEqual([r.winner, r.gift, r.debt], ["Player 2", true, 200]);
-  assert.deepEqual(points(s), [100, 0]);
+test("debt doesn't hold anyone back in the auction, but winning in debt brings a punishment", () => {
+  const s = lobby(3, 3);
+  toAuction(s, [800, -200, 0]);
+  refused(() => bid(s, 1, 1, RULES.bidMin + 50), /that many/);
+  bid(s, 1, 1, RULES.bidMin); // on credit
+  assert.equal(s.game.players[1].points, -200 - RULES.bidMin);
+  bid(s, 0, 0, 600);
+  assert.deepEqual(points(s), [200, -200, 0], "outbid, so the credit is undone");
+  close(s); Game.tick(s.game, (s.now += TIMES.sold)); openBids(s);
+  bid(s, 0, 1, 100); // a present for somebody in debt leaves the debt alone
+  close(s); Game.tick(s.game, (s.now += TIMES.sold)); openBids(s);
+  bid(s, 2, 2, 50);
+  close(s); Game.tick(s.game, (s.now += TIMES.sold));
+  assert.deepEqual(points(s), [100, -200, -50]);
+  onward(s);
+  const act = (i, message) => Game.act(s.game, s.ids[i], message, s.now), won = () => s.game.categories[s.game.award.index].result;
+  act(0, { do: "openEnvelope" });
+  assert.equal(won().punishment, undefined, "no debt, no punishment");
+  refused(() => act(0, { do: "move", move: "punish" }), /isn't a move/);
+  act(0, { do: "nextAward" });
+  act(0, { do: "openEnvelope" });
+  const first = won().punishment;
+  assert.ok(first.do && first.says && won().debt === 200);
+  refused(() => act(0, { do: "move", move: "punish" }), /isn't yours/);
+  act(1, { do: "move", move: "punish" });
+  assert.equal(s.game.award.speech.punished, true);
+  act(0, { do: "nextAward" });
+  act(0, { do: "openEnvelope" });
+  assert.ok(won().punishment.do !== first.do, "a different one every time");
+});
+
+test("clearing a debt while your bid on credit is up doesn't make points", () => {
+  for (const [start, back] of [[200, 200], [-300, 0]]) {
+    const s = lobby(2);
+    toAuction(s, [5000, start]);
+    bid(s, 1, 1, 500);
+    s.game.players[1].power = "clear";
+    Game.act(s.game, s.ids[1], { do: "clearDebt", id: s.ids[1] }, s.now);
+    assert.equal(s.game.players[1].points, 0);
+    bid(s, 0, 0, 600);
+    assert.equal(s.game.players[1].points, back);
+  }
 });
 
 test("nobody wins an award without a bid", () => {
@@ -333,18 +369,18 @@ test("nobody wins an award without a bid", () => {
 
 test("bids have to be real, affordable and higher than the last one", () => {
   const s = lobby(2);
-  toAuction(s, [300, 400]);
+  toAuction(s, [600, 700]);
   for (const amount of [-5, 0, 1.5, "5"]) refused(() => bid(s, 0, 0, amount), /isn't a bid/);
   refused(() => bid(s, 0, 0, RULES.raise - 1), /start at/);
-  refused(() => bid(s, 0, 0, 301), /that many/);
+  refused(() => bid(s, 0, 0, 601), /that many/);
   bid(s, 0, 0, 100);
   refused(() => bid(s, 0, 0, 200), /already the highest/);
   refused(() => bid(s, 1, 1, 100), /at 100 now/);
-  bid(s, 0, 1, 300); // the points in the old bid count when you raise it
-  assert.deepEqual(points(s), [0, 400]);
+  bid(s, 0, 1, 600); // the points in the old bid count when you raise it
+  assert.deepEqual(points(s), [0, 700]);
   refused(() => Game.act(s.game, s.ids[1], { do: "closeAuction" }, s.now), /Only the host/);
   close(s);
-  refused(() => bid(s, 1, 1, 350), /closed/);
+  refused(() => bid(s, 1, 1, 650), /closed/);
 });
 
 test("a late bid keeps the auction open, then the clock closes it", () => {
