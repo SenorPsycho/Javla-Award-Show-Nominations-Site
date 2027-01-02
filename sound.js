@@ -260,6 +260,10 @@ const sound = (() => {
       wail.stop(t + 2.8);
     }),
     win: effect((out, t) => [330, 415, 494, 659].forEach((freq, i) => tone(out, t + i * 0.09, { freq, length: 0.45, volume: 0.17, type: "triangle", cutoff: 1800, attack: 0.012 }))),
+    count: (go) => effect((out, t) => { // a soft drum, with a low horn on top
+      tone(out, t, { freq: 110, to: 46, length: 0.4, volume: 0.6, type: "sine", attack: 0.004 });
+      for (const freq of go ? [220, 330, 440] : [165]) tone(out, t, { freq, length: go ? 0.9 : 0.35, volume: go ? 0.13 : 0.22, type: "triangle", cutoff: 1100, attack: 0.02 });
+    })(),
     lever: effect((out, t) => { // a ratchet, then a heavy thunk
       for (let i = 0; i < 4; i++) tone(out, t + i * 0.035, { freq: 300, to: 220, length: 0.03, volume: 0.09, type: "sine", attack: 0.003 });
       tone(out, t + 0.15, { freq: 130, to: 65, length: 0.16, volume: 0.35, type: "sine", attack: 0.004 });

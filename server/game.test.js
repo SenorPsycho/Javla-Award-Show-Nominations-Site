@@ -80,7 +80,7 @@ test("the host can start over in the middle of a show", () => {
 test("everyone spins the wheel exactly once, in turn", () => {
   const s = lobby(15);
   Game.act(s.game, s.host, { do: "start" }, s.now);
-  Game.tick(s.game, (s.now += TIMES.welcome));
+  Game.tick(s.game, (s.now += TIMES.countdown + TIMES.welcome));
   assert.equal(s.game.phase, "wheel");
   refused(() => Game.act(s.game, s.game.wheel.order[0], { do: "spin" }, s.now), /hasn't started/);
   refused(() => Game.act(s.game, s.ids[1], { do: "onward" }, s.now), /Only the host/);
