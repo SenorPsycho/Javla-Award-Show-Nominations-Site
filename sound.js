@@ -5,7 +5,9 @@ const sound = (() => {
   const buttons = { music: document.getElementById("musicBtn"), effects: document.getElementById("effectsBtn") };
   const NAMES = { music: "Music", effects: "Effects" };
   const on = { music: true, effects: true }; // what this person wants to hear
+  const musicLevel = () => (on.music ? MUSIC : 0);
   try { Object.assign(on, JSON.parse(localStorage.getItem(SAVED))); } catch { /* start with both on */ }
+  const MUSIC = 0.15; // the music stays far in the background
   let audio, master, music, musicOut, effects, hiss, synths, bassIn, echo, room;
   const STEP = 60 / 126 / 4; // one sixteenth note, in seconds
 
@@ -21,7 +23,7 @@ const sound = (() => {
     music.gain.value = 0.55;
     master.gain.value = 0.85;
     musicOut = audio.createGain(); // apart from the music's own level, which dips under loud effects
-    musicOut.gain.value = +on.music;
+    musicOut.gain.value = musicLevel();
     effects.gain.value = +on.effects;
     music.connect(musicOut).connect(master);
     effects.connect(master);
@@ -198,7 +200,7 @@ const sound = (() => {
     on[kind] = audio?.state === "running" ? !on[kind] : true;
     try { localStorage.setItem(SAVED, JSON.stringify(on)); } catch { /* remembered for this visit only */ }
     start();
-    (kind === "music" ? musicOut : effects).gain.setTargetAtTime(+on[kind], audio.currentTime, 0.02);
+    (kind === "music" ? musicOut : effects).gain.setTargetAtTime(kind === "music" ? musicLevel() : +on[kind], audio.currentTime, 0.02);
     label();
   });
   const firstUse = (event) => {
@@ -329,6 +331,6 @@ const sound = (() => {
       }
     }),
     // Silences the music while a clip plays
-    quiet: (hush) => { if (audio) musicOut.gain.setTargetAtTime(hush ? 0 : +on.music, audio.currentTime, 0.4); }
+    quiet: (hush) => { if (audio) musicOut.gain.setTargetAtTime(hush ? 0 : musicLevel(), audio.currentTime, 0.4); }
   };
 })();
