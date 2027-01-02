@@ -56,7 +56,7 @@
     <div class="beat"><p class="beat-title">Tonight's players</p><ul id="rollCall" class="roll"></ul></div>
     <div class="beat"><ol class="rules">
       <li><b>Spin</b> One wheel. One spin each.</li>
-      <li><b>Gamble</b> Three rounds of roulette, then three on the slots. You can go into debt.</li>
+      <li><b>Gamble</b> Three rounds of roulette, then three horse races. You can go into debt.</li>
     </ol></div>
   </section>
 
@@ -91,27 +91,25 @@
     </div>
   </section>
 
-  <section id="slots" class="scene" hidden>
-    <h2 id="slotRound" class="round" tabindex="-1"></h2>
-    <p class="pull-it" aria-hidden="true">Pull it, folks!</p>
-    <div class="floor">
-      <ul id="leftRow" class="machines" aria-label="Other players' machines"></ul>
-      <div class="mine">
-        <div class="cabinet">
-          <canvas id="slotCanvas" role="img" aria-label="Your slot machine"></canvas>
-          <div id="lever" title="Pull me"></div>
-        </div>
-        <p id="slotNote" class="note" aria-live="polite"></p>
-        <div id="slotChips" class="chips" role="group" aria-label="Add to your bet"></div>
-        <div class="row">
-          <button type="button" id="pullBtn" class="big"></button>
-          <button type="button" id="clearStakeBtn" class="big alt">Clear bet</button>
-          <button type="button" id="closeSlotsBtn" class="plain">Go on without them</button>
-        </div>
-      </div>
-      <ul id="rightRow" class="machines" aria-label="More players' machines"></ul>
+  <section id="race" class="scene" hidden>
+    <p class="back-one" aria-hidden="true">Back a horse, folks!</p>
+    <div class="round-top">
+      <h2 id="raceTitle" class="round" tabindex="-1"></h2>
+      <p id="raceClock" class="bet-clock" role="timer"></p>
+      <ol id="pastWinners" class="past-winners" aria-label="Earlier winners"></ol>
     </div>
-    <ul id="pays" class="pays" aria-label="What each symbol pays"></ul>
+    <canvas id="paddock" class="paddock" aria-hidden="true"></canvas>
+    <div id="runners" class="runners" role="group" aria-label="Horses"></div>
+    <p id="raceNote" class="note" aria-live="polite"></p>
+    <div class="race-bar">
+      <div id="raceChips" class="chips" role="group" aria-label="Add to your bet"></div>
+      <div class="row">
+        <button type="button" id="raceLockBtn" class="big"></button>
+        <button type="button" id="raceClearBtn" class="big alt">Clear bet</button>
+        <button type="button" id="raceGoBtn" class="plain">Start without waiting</button>
+      </div>
+    </div>
+    <canvas id="raceShow" class="full" aria-hidden="true" hidden></canvas>
   </section>
 
   <section id="twist" class="scene" hidden>
@@ -288,10 +286,12 @@
 <script src="game.js"></script>
 <script src="net.js"></script>
 <script src="wheels.js"></script>
+<script src="horses.js"></script>
 <script src="gate.js"></script>
 <script src="interludes.js"></script>
 <script src="goodbye.js"></script>
 <script src="showcase.js"></script>
+<script src="derby.js"></script>
 <script src="premiere.js"></script>
 <script src="crew.js"></script>
 <script src="party.js"></script>

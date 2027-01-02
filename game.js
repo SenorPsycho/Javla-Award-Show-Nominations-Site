@@ -10,15 +10,16 @@ globalThis.JavlaGame = (() => {
     // "?" is a mystery slice. Each game hides one power-up behind each of the two.
     wheel: [500, -250, 1000, "?", 250, -500, 750, -100, "?", 1500, -250, 100],
     rounds: 3,
-    slotRounds: 3,
-    slotMin: 500, // everyone may bet this much on a pull, however deep in debt; more needs the points
+    races: 3,
+    raceMin: 500, // everyone may bet this much on a race, however deep in debt; more needs the points
+    odds: [2, 3, 5, 8, 12, 16], // one for each horse, dealt out again before every race. A horse at 5 pays 5 to 1
     maxDebt: 1000, // how far below zero a roulette bet may take you
     chips: [50, 100, 250, 500],
     raise: 50, // the least a bid must add to the one before
     looks: 15 // how many colours, and how many hats, there are to pick from (see characters.js)
   };
-  const TIMES = { countdown: 3650, welcome: 15500, wheelSpin: 6500, wheelRest: 3500, lift: 16500, tableIn: 6200, chase: 16000, machinesIn: 6200, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, slotsSpin: 5500, slotsRest: 4500, twist: 20000, present: 7500, gala: 17500, envelope: 8600, auction: 25000, lastCall: 8000, sold: 6500, limo: 11600, speech: 75000, momentIntro: 10500 };
-  const VERSION = 9; // raise this when a change makes a show that is already running unreadable
+  const TIMES = { countdown: 3650, welcome: 15500, wheelSpin: 6500, wheelRest: 3500, lift: 16500, tableIn: 6200, chase: 19000, paddockIn: 6200, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, raceRun: 15000, raceRest: 7500, twist: 20000, present: 7500, gala: 17500, envelope: 8600, auction: 25000, lastCall: 8000, sold: 6500, limo: 11600, speech: 75000, momentIntro: 10500 };
+  const VERSION = 10; // raise this when a change makes a show that is already running unreadable
   const POWERS = ["clear", "steal"];
   const MOVES = ["raise", "bow", "cry", "moo"]; // what a winner can do on stage
   const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
@@ -31,17 +32,15 @@ globalThis.JavlaGame = (() => {
   };
   for (let i = 0; i <= 36; i++) SPOTS[i] = [(n) => n === i, 35];
 
-  // Slot machine: how many of each symbol sit on a reel of 20, and what three or two
-  // of them pay on top of the stake. Anything else loses it.
-  const SYMBOLS = [
-    { name: "palm", count: 6, three: 5 }, { name: "cash", count: 5, three: 9, two: 0 }, { name: "star", count: 4, three: 14, two: 1 },
-    { name: "bar", count: 3, three: 24, two: 1 }, { name: "seven", count: 2, three: 76, two: 1 }
-  ];
-  const REEL = SYMBOLS.flatMap(({ count }, i) => Array(count).fill(i));
-  function slotPays([a, b, c]) { // times the stake
-    if (a === b && b === c) return SYMBOLS[a].three;
-    const pair = a === b || a === c ? a : b === c ? b : null;
-    return SYMBOLS[pair]?.two ?? -1;
+  // A horse at 5 to 1 should win one race in six, so its weight is 1 / (odds + 1).
+  function runRace(odds) { // who comes in first, second and so on
+    const left = odds.map((o, horse) => ({ horse, weight: Math.round(100000 / (o + 1)) })), order = [];
+    while (left.length) {
+      let pick = random(left.reduce((total, { weight }) => total + weight, 0));
+      const at = left.findIndex(({ weight }) => (pick -= weight) < 0);
+      order.push(left.splice(at, 1)[0].horse);
+    }
+    return order;
   }
 
   // ---------- Helpers ----------
@@ -64,7 +63,7 @@ globalThis.JavlaGame = (() => {
   const text = (value, max) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
   const debtOf = (p) => Math.max(0, -p.points);
   const spendable = (p) => Math.max(0, p.points);
-  const slotLimit = (p) => Math.max(RULES.slotMin, p.points);
+  const raceLimit = (p) => Math.max(RULES.raceMin, p.points);
   const find = (game, id) => game.players.find((p) => p.id === id);
   const everyoneLocked = (game, locked) => {
     const here = game.players.filter((p) => p.online);
@@ -158,7 +157,7 @@ globalThis.JavlaGame = (() => {
     game.timer = null;
   }
   const ONWARD = {
-    wheel: ["lift", "hold"], roulette: ["chase", "hold"], slots: ["twist", "hold"], sold: ["limo", "openShow"]
+    wheel: ["lift", "hold"], roulette: ["chase", "hold"], race: ["twist", "hold"], sold: ["limo", "openShow"]
   };
   function openTable(game, now) {
     game.phase = "roulette";
@@ -198,40 +197,39 @@ globalThis.JavlaGame = (() => {
     if (game.roulette.round < RULES.rounds) openBets(game, now);
     else hold(game);
   }
-  function openMachines(game, now) {
-    game.phase = "slots";
-    game.slots = { round: 0 };
-    openSlots(game, now + TIMES.machinesIn); // first the machines and the players come in
+  function openPaddock(game, now) {
+    game.phase = "race";
+    game.race = { round: 0, winners: [] };
+    openRace(game, now + TIMES.paddockIn); // first the horses and the players come in
   }
-  function openSlots(game, now) {
-    game.slots = { round: game.slots.round + 1, opens: now, stakes: {}, locked: {}, spins: {}, reels: {}, results: {}, closed: false };
-    game.timer = null;
+  function openRace(game, now) {
+    Object.assign(game.race, { round: game.race.round + 1, opens: now, odds: shuffle([...RULES.odds]), bets: {}, locked: {}, run: null, results: null });
+    game.timer = { at: now + TIMES.betting, next: "startRace" };
   }
-  // Everyone has their own machine, which starts the moment they pull. The round is over
-  // once everybody here has pulled or sat out, and the last machine has stopped.
-  function runSlots(game, now) {
-    const { slots } = game;
-    if (slots.over) return;
-    const running = Object.values(slots.spins).filter((s) => !s.landed).map((s) => s.at);
-    if (running.length) game.timer = { at: Math.min(...running) + TIMES.slotsSpin, next: "slotsLand" };
-    else if (slots.closed || everyoneLocked(game, slots.locked)) {
-      slots.closed = slots.over = true;
-      game.timer = { at: now + TIMES.slotsRest, next: "nextPull" };
-    } else game.timer = null;
+  // No more bets, and they're off. Everyone watches the same race; seed is what makes it look different every time.
+  function startRace(game, now) {
+    const { race } = game;
+    for (const [id, bet] of Object.entries(race.bets)) if (!bet.amount) delete race.bets[id];
+    race.run = { order: runRace(race.odds), seed: random(1000000), at: now, landed: false };
+    game.timer = { at: now + TIMES.raceRun, next: "raceLands" };
   }
-  function slotsLand(game, now) {
-    const { slots } = game;
-    for (const [id, spin] of Object.entries(slots.spins)) {
-      if (spin.landed || now < spin.at + TIMES.slotsSpin) continue;
-      const change = slots.stakes[id] * slotPays(slots.reels[id]);
-      find(game, id).points += change;
-      slots.results[id] = change;
-      spin.landed = true;
+  function raceLands(game, now) {
+    const { race } = game;
+    const [first] = race.run.order;
+    race.results = {};
+    for (const p of game.players) {
+      const bet = race.bets[p.id];
+      if (!bet) continue;
+      const change = bet.horse === first ? bet.amount * race.odds[first] : -bet.amount;
+      p.points += change;
+      race.results[p.id] = change;
     }
-    runSlots(game, now);
+    race.run.landed = true;
+    race.winners.push(first);
+    game.timer = { at: now + TIMES.raceRest, next: "nextRace" };
   }
-  function nextPull(game, now) {
-    if (game.slots.round < RULES.slotRounds) openSlots(game, now);
+  function nextRace(game, now) {
+    if (game.race.round < RULES.races) openRace(game, now);
     else hold(game);
   }
   // ---------- The auction ----------
@@ -285,11 +283,11 @@ globalThis.JavlaGame = (() => {
   }
   function settleIfReady(game, now) {
     if (game.phase === "roulette" && !game.roulette.spin && everyoneLocked(game, game.roulette.locked)) spinRoulette(game, now);
-    if (game.phase === "slots") runSlots(game, now);
+    if (game.phase === "race" && !game.race.run && everyoneLocked(game, game.race.locked)) startRace(game, now);
   }
 
   // Runs whatever was due by now.
-  const STEPS = { wheelLands, nextTurn, spinRoulette, rouletteLands, nextRound, slotsLand, nextPull, hold, hammer, settle, openShow, endSpeech, nextEnvelope };
+  const STEPS = { wheelLands, nextTurn, spinRoulette, rouletteLands, nextRound, startRace, raceLands, nextRace, hold, hammer, settle, openShow, endSpeech, nextEnvelope };
   function tick(game, now) {
     let changed = false;
     while (game.timer && now >= game.timer.at) {
@@ -307,9 +305,10 @@ globalThis.JavlaGame = (() => {
     need(phase === "roulette" && !roulette.spin, "Bets are closed.");
     need(now >= roulette.opens, "The table isn't open yet.");
   }
-  function needMachine({ phase, slots }, me, now) {
-    need(phase === "slots" && !slots.closed && !slots.locked[me.id], "You've already played this round.");
-    need(now >= slots.opens, "The machines aren't on yet.");
+  function needRace({ phase, race }, me, now) {
+    need(phase === "race" && !race.run, "Bets are closed.");
+    need(now >= race.opens, "The betting isn't open yet.");
+    need(!race.locked[me.id], "You've already locked in.");
   }
   const onStage = (game, me) => { const { id, partner } = game.categories[game.award.index].result; return id === me.id || partner?.id === me.id; };
   const needStage = (game, me) => need(game.phase === "reveal" && game.award.speech?.ends && onStage(game, me), "The stage isn't yours right now.");
@@ -356,7 +355,7 @@ globalThis.JavlaGame = (() => {
       }
       if (game.phase === "chase") {
         game.ready = false;
-        return openMachines(game, now);
+        return openPaddock(game, now);
       }
       if (game.phase === "wheel" && !game.wheel.open) {
         game.wheel.open = true;
@@ -387,48 +386,37 @@ globalThis.JavlaGame = (() => {
       bets[spot] = (bets[spot] || 0) + amount;
       roulette.bets[me.id] = bets;
     },
-    clearBets(game, me) {
+    clearBets(game, me, _, now) {
+      if (game.phase === "race") {
+        needRace(game, me, now);
+        delete game.race.bets[me.id];
+        return;
+      }
       need(game.phase === "roulette" && !game.roulette.spin && !game.roulette.locked[me.id], "Bets are closed.");
       delete game.roulette.bets[me.id];
     },
-    lock(game, me, _, now) {
-      needTable(game, now);
-      game.roulette.locked[me.id] = true;
+    lock(game, me, _, now) { // with nothing on the table, this sits the round out
+      if (game.phase === "race") needRace(game, me, now);
+      else needTable(game, now);
+      game[game.phase].locked[me.id] = true;
       settleIfReady(game, now);
     },
     closeBets(game, me, _, now) {
+      if (game.phase === "race") {
+        need(!game.race.run && now >= game.race.opens, "Not yet.");
+        return startRace(game, now);
+      }
       needTable(game, now);
       spinRoulette(game, now);
     },
-    stake(game, me, { amount }, now) {
-      const { slots } = game;
-      needMachine(game, me, now);
-      need(Number.isInteger(amount) && amount > 0, "That isn't a bet.");
-      const total = (slots.stakes[me.id] || 0) + amount;
-      need(total <= slotLimit(me), `You can put in up to ${slotLimit(me)}.`);
-      slots.stakes[me.id] = total;
-    },
-    clearStake(game, me) {
-      needMachine(game, me);
-      delete game.slots.stakes[me.id];
-    },
-    pull(game, me, _, now) { // with nothing in the machine, this sits the round out
-      needMachine(game, me, now);
-      const { slots } = game;
-      slots.locked[me.id] = true;
-      if (slots.stakes[me.id]) {
-        slots.reels[me.id] = [0, 1, 2].map(() => REEL[random(REEL.length)]);
-        slots.spins[me.id] = { at: now, landed: false };
-      }
-      runSlots(game, now);
-    },
-    closeSlots(game, me, _, now) {
-      need(game.phase === "slots" && !game.slots.closed, "This round is already over.");
-      need(now >= game.slots.opens, "The machines aren't on yet.");
-      const { slots } = game;
-      slots.closed = true;
-      for (const id of Object.keys(slots.stakes)) if (!slots.locked[id]) delete slots.stakes[id]; // never pulled, so handed back
-      runSlots(game, now);
+    // Everyone backs one horse a race. Picking another one moves the whole bet over to it.
+    back(game, me, { horse, amount = 0 }, now) {
+      needRace(game, me, now);
+      need(Number.isInteger(horse) && horse >= 0 && horse < RULES.odds.length, "That horse isn't running.");
+      need(Number.isInteger(amount) && amount >= 0, "That isn't a bet.");
+      const total = (game.race.bets[me.id]?.amount || 0) + amount;
+      need(total <= raceLimit(me), `You can bet up to ${raceLimit(me)}.`);
+      game.race.bets[me.id] = { horse, amount: total };
     },
     // amount is the whole bid, not the raise
     bid(game, me, { on, amount }, now) {
@@ -524,7 +512,7 @@ globalThis.JavlaGame = (() => {
     },
     again(game) {
       need(game.phase !== "lobby", "The show hasn't started yet.");
-      Object.assign(game, { phase: "lobby", timer: null, ready: false, wheel: null, roulette: null, slots: null, award: null });
+      Object.assign(game, { phase: "lobby", timer: null, ready: false, wheel: null, roulette: null, race: null, award: null });
       game.players = game.players.filter((p) => p.online);
     },
     takeHost(game, me) {
@@ -538,7 +526,7 @@ globalThis.JavlaGame = (() => {
   };
   const OPEN = new Set(["twist", "present", "auction", "sold", "limo", "gala", "reveal", "moment", "finale", "goodbye"]); // the surprises are out
   const SECRET = new Set(["present", "auction", "sold", "limo", "gala", "reveal", "moment"]); // who bid and who won is not
-  const HOST_ONLY = new Set(["start", "remove", "onward", "closeBets", "closeSlots", "closeAuction", "openEnvelope", "nextAward", "skipMoment", "goodbye", "again", "giveHost"]);
+  const HOST_ONLY = new Set(["start", "remove", "onward", "closeBets", "closeAuction", "openEnvelope", "nextAward", "skipMoment", "goodbye", "again", "giveHost"]);
 
   function act(game, id, message, now) {
     const me = find(game, id);
@@ -553,7 +541,7 @@ globalThis.JavlaGame = (() => {
   // before the envelope is opened, and what hides behind the mystery slices never leave the server.
   function view(game, id, now) {
     const me = find(game, id);
-    const { phase, wheel, roulette, slots, award } = game;
+    const { phase, wheel, roulette, race, award } = game;
     return {
       now, code: game.code, phase, since: game.since, ready: !!game.ready, host: game.host, you: id,
       players: game.players.map((p) => ({ id: p.id, name: p.name, colour: p.colour, hat: p.hat, points: SECRET.has(phase) && p !== me ? shown(p) : p.points, online: p.online, mystery: !OPEN.has(phase) && !!p.power })),
@@ -565,7 +553,7 @@ globalThis.JavlaGame = (() => {
         return out || !c.result ? c : { ...c, result: { sold: !!c.result.winner, bid: c.result.bid } };
       }),
       wheel: phase === "wheel" ? wheel : null,
-      slots: phase === "slots" ? { ...slots, locked: Object.keys(slots.locked) } : null,
+      race: phase === "race" ? { ...race, locked: Object.keys(race.locked), ends: race.run ? null : game.timer?.at ?? null } : null,
       roulette: phase === "roulette" ? {
         round: roulette.round, opens: roulette.opens, history: roulette.history, spin: roulette.spin, results: roulette.results,
         locked: Object.keys(roulette.locked), bets: roulette.bets, ends: roulette.spin ? null : game.timer?.at ?? null,
@@ -579,5 +567,5 @@ globalThis.JavlaGame = (() => {
     };
   }
 
-  return { VERSION, RULES, TIMES, RED, SPOTS, SYMBOLS, slotPays, slotLimit, Refused, create, freshAwards, dressUp, join, setOnline, act, tick, view, debtOf, spendable, sum };
+  return { VERSION, RULES, TIMES, RED, SPOTS, runRace, raceLimit, Refused, create, freshAwards, dressUp, join, setOnline, act, tick, view, debtOf, spendable, sum };
 })();
