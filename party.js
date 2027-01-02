@@ -118,11 +118,6 @@ const party = (() => {
     const name = typedName();
     if (name) enter(name);
   };
-  $("botsBtn").onclick = () => {
-    const name = typedName();
-    link?.leave();
-    if (name) link = net.practice(name, lookOf(joinLook.look), events);
-  };
   $("inviteBtn").onclick = async () => {
     const address = location.origin + location.pathname;
     try { await navigator.clipboard.writeText(address); toast("Link copied. Send it to your friends."); }
@@ -137,7 +132,7 @@ const party = (() => {
     const look = lookOf(mine);
     if (!state && next.phase === "lobby" && look.colour !== joinLook.look.colour) toast(`Someone already has ${cast.COLOURS[joinLook.look.colour].label.toLowerCase()}, so you got ${cast.COLOURS[look.colour].label.toLowerCase()}. You can still change it.`);
     joinLook.set(look);
-    if (next.code !== "BOTS") keepSeat({ ...seat(), name, look });
+    keepSeat({ ...seat(), name, look });
     if (!busy) catchUp();
   }
   function catchUp() {
@@ -214,7 +209,7 @@ const party = (() => {
     $("onwardWait").textContent = hosting() ? "" : `Waiting for ${hostName()} to move the show on.`;
   }
   function header() {
-    $("progress").textContent = !state ? "" : state.code === "BOTS" ? "Practice with bots" : `${state.players.filter((p) => p.online).length} here`;
+    $("progress").textContent = !state ? "" : `${state.players.filter((p) => p.online).length} here`;
   }
 
   // ---------- Points and power-ups ----------
@@ -338,9 +333,6 @@ const party = (() => {
     show("startBtn", false);
     show("joinForm", false);
     show("room", true);
-    const bots = state.code === "BOTS";
-    $("roomTitle").textContent = bots ? "Lobby with bots" : "The lobby";
-    show("inviteBtn", !bots);
     $("roomPlayers").replaceChildren(...state.players.map((p) => {
       const li = el("li", undefined, p.online ? "" : "away");
       const doll = cast.portrait(el("canvas"), p, 40, 50);
@@ -357,7 +349,7 @@ const party = (() => {
         li.append(b);
       }
       if (p.id === state.host) li.append(el("span", "host", "tag"));
-      else if (hosting() && !bots) {
+      else if (hosting()) {
         for (const [text, action] of [["Make host", "giveHost"], ["Remove", "remove"]]) {
           const b = el("button", text, "link");
           b.setAttribute("aria-label", `${text}: ${p.name}`);
@@ -377,10 +369,8 @@ const party = (() => {
   $("goBtn").onclick = () => send("start");
   $("leaveBtn").onclick = () => {
     $("nameInput").value = me().name;
-    if (state.code !== "BOTS") {
-      send("leave");
-      keepSeat({ name: me().name, look: lookOf(me()) });
-    }
+    send("leave");
+    keepSeat({ name: me().name, look: lookOf(me()) });
     leave();
   };
   $("renameForm").onsubmit = () => {
