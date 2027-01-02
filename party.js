@@ -11,6 +11,11 @@ const party = (() => {
   const player = (id) => state.players.find((p) => p.id === id);
   const me = () => player(state.you);
   const hosting = () => state.host === state.you;
+  // The host of the night is in every scene but plays no games. They have the buttons too, unless a
+  // player stands in for them because they dropped out.
+  const presenter = () => player(state.presenter);
+  const amHost = () => state.presenter === state.you;
+  const contestants = () => state.players.filter((p) => p.id !== state.presenter);
   const hostName = () => player(state.host)?.name || "the host";
   const send = (action, more) => link.send({ do: action, ...more });
   const show = (id, on) => { $(id).hidden = !on; };
@@ -162,7 +167,7 @@ const party = (() => {
       const drive = () => driftTo(() => { counting = false; casino.crash(arrive); }, true);
       if (!counting) return drive();
       setBusy(true);
-      interludes.countdown({ people: state.players, clock: () => (now() - go + JavlaGame.TIMES.countdown) / 1000, going: () => counting });
+      interludes.countdown({ people: contestants(), host: presenter(), clock: () => (now() - go + JavlaGame.TIMES.countdown) / 1000, going: () => counting });
       setTimeout(drive, left);
       return;
     }
@@ -300,7 +305,7 @@ const party = (() => {
       }
       return "";
     };
-    $("tally").replaceChildren(...[...state.players].sort((a, b) => b.points - a.points).map((p) => {
+    $("tally").replaceChildren(...contestants().sort((a, b) => b.points - a.points).map((p) => {
       const li = el("li", undefined, [p.id === state.you && "me", !p.online && "away", debtOf(p) && "owes"].filter(Boolean).join(" "));
       const name = el("span", p.name, "who");
       if (["roulette", "race"].includes(phase)) name.prepend(pin(p), " ");
@@ -317,7 +322,7 @@ const party = (() => {
   $("keepBtn").onclick = () => $("restartDialog").close();
   $("powerBtn").onclick = () => {
     if (state.power === "steal") return send("steal");
-    $("debtors").replaceChildren(...state.players.filter(debtOf).map((p) => {
+    $("debtors").replaceChildren(...contestants().filter(debtOf).map((p) => {
       const li = el("li", mark(p));
       const b = el("button", `Clear ${debtOf(p)}`, "small");
       b.onclick = () => send("clearDebt", { id: p.id });
@@ -328,12 +333,12 @@ const party = (() => {
   };
 
   // ---------- Lobby ----------
-  const coloursTaken = () => state.players.filter((p) => p.id !== state.you).map((p) => p.colour);
+  const coloursTaken = () => (amHost() ? [] : contestants().filter((p) => p.id !== state.you).map((p) => p.colour));
   function lobby() {
     show("startBtn", false);
     show("joinForm", false);
     show("room", true);
-    $("roomPlayers").replaceChildren(...state.players.map((p) => {
+    $("roomPlayers").replaceChildren(...[presenter(), ...contestants()].map((p) => {
       const li = el("li", undefined, p.online ? "" : "away");
       const doll = cast.portrait(el("canvas"), p, 40, 50);
       doll.setAttribute("aria-hidden", "true");
@@ -348,7 +353,7 @@ const party = (() => {
         };
         li.append(b);
       }
-      if (p.id === state.host) li.append(el("span", "host", "tag"));
+      if (p.id === state.presenter) li.append(el("span", "tonight's host", "tag"));
       else if (hosting()) {
         for (const [text, action] of [["Make host", "giveHost"], ["Remove", "remove"]]) {
           const b = el("button", text, "link");
@@ -361,9 +366,10 @@ const party = (() => {
       return li;
     }));
     if ($("renameDialog").open) newLook.take(coloursTaken());
-    const here = state.players.filter((p) => p.online).length;
+    const here = contestants().filter((p) => p.online).length, seats = `${here} of ${RULES.maxPlayers} players here.`;
     $("goBtn").disabled = !hosting() || here < RULES.minPlayers;
-    $("roomWait").textContent = !hosting() ? `Only ${hostName()} can start the show. ${here} of ${RULES.maxPlayers} seats taken.` : here < RULES.minPlayers ? "You need at least one more person." : `${here} of ${RULES.maxPlayers} seats taken.`;
+    $("roomWait").textContent = !hosting() ? `Only ${hostName()} can start the show. ${seats}`
+      : `You're hosting, so you run the show and don't play. ${here < RULES.minPlayers ? `You need at least ${RULES.minPlayers} players. ` : ""}${seats}`;
     show("lobbyHostBtn", !player(state.host)?.online);
   }
   $("goBtn").onclick = () => send("start");
@@ -387,7 +393,8 @@ const party = (() => {
   function welcome() {
     if (welcomed === state.since) return; // already running
     welcomed = state.since;
-    $("rollCall").replaceChildren(...state.players.map((p, i) => {
+    $("rollHost").replaceChildren(cast.portrait(el("canvas"), presenter(), 92, 116), el("span", "Your host"), presenter().name);
+    $("rollCall").replaceChildren(...contestants().map((p, i) => {
       const li = el("li");
       li.append(cast.portrait(el("canvas"), p, 92, 116), p.name);
       li.style.animationDelay = `${i * 0.16}s`;
@@ -408,7 +415,7 @@ const party = (() => {
         if (beat) sound.shot(); else sound.power();
         if (beat === 2) {
           $("welcome").classList.add("gate");
-          gate.play({ canvas: $("gateCanvas"), people: state.players, clock: () => (now() - started) / 1000 - BEATS[2], going });
+          gate.play({ canvas: $("gateCanvas"), people: contestants(), host: presenter(), clock: () => (now() - started) / 1000 - BEATS[2], going });
         }
       }
       requestAnimationFrame(frame);
@@ -444,7 +451,7 @@ const party = (() => {
         beats.forEach((b, i) => { b.hidden = i !== beat; });
         if (beat === 1) sound.gavel();
         if (beat < 2) (beat === 1 ? sound.fanfare : sound.shot)();
-        else showcase.title({ canvas: $("saleTitle"), people, clock: () => (now() - started) / 1000 - TWISTS[2], going });
+        else showcase.title({ canvas: $("saleTitle"), people: contestants(), host: presenter(), clock: () => (now() - started) / 1000 - TWISTS[2], going });
       }
       requestAnimationFrame(frame);
     })();
@@ -511,8 +518,8 @@ const party = (() => {
     const started = leaving = state.since;
     const clock = () => (now() - started) / 1000;
     const going = () => scene === "goodbye" && state?.since === started;
-    const beats = [...document.querySelectorAll("#goodbye .beat")];
-    const people = state.players, trip = calm.matches ? 0 : goodbye.lasts(people.length);
+    const beats = [...document.querySelectorAll("#goodbye .beat")]; // the host sees everyone off and leaves last
+    const people = [...contestants(), presenter()], trip = calm.matches ? 0 : goodbye.lasts(people.length);
     let at = -1, off = calm.matches;
     (function frame() {
       if (!going()) { leaving = null; return; }
@@ -569,7 +576,7 @@ const party = (() => {
       if (spinning) requestAnimationFrame(frame);
     })();
     crew.wheel(() => state?.wheel && {
-      order: state.wheel.order.map(player), turn: state.wheel.turn, spin: state.wheel.spin, held, clock: now,
+      host: presenter(), order: state.wheel.order.map(player), turn: state.wheel.turn, spin: state.wheel.spin, held, clock: now,
       prize: state.wheel.spin && RULES.wheel[state.wheel.spin.slice]
     });
   }
@@ -657,6 +664,15 @@ const party = (() => {
     clearTimeout(entrance);
     if (left > 0) entrance = setTimeout(() => state?.[name] && redraw(state), left + 30);
   }
+  // What the host reads out: who still has to bet, and how a round went
+  function betsIn(locked) {
+    const here = contestants().filter((p) => p.online), left = here.filter((p) => !locked.includes(p.id));
+    return `${here.length - left.length} of ${here.length} locked in.${left.length && left.length < 4 ? ` Waiting for ${left.map((p) => p.name).join(", ")}.` : ""}`;
+  }
+  function tableTalk(results) {
+    const winners = contestants().filter((p) => results[p.id] > 0), [best] = [...winners].sort((a, b) => results[b.id] - results[a.id]);
+    return !best ? "Nobody won anything." : winners.length === 1 ? `${best.name} won ${results[best.id]}.` : `${winners.length} winners. ${best.name} won the most, ${results[best.id]}.`;
+  }
   let rolling = false;
   function roulette(before) {
     const { round, history, spin, results, locked, bets, opens } = state.roulette;
@@ -668,7 +684,7 @@ const party = (() => {
     const room = me().points + RULES.maxDebt - stake;
     $("roundTitle").textContent = `Round ${round} of ${RULES.rounds}`;
     $("history").replaceChildren(...history.map((n) => el("li", n, wheels.colourOf(n))));
-    const open = !spin && !isLocked;
+    const open = !spin && !isLocked && !amHost();
     for (const b of $("cloth").children) {
       const amount = mine[b.dataset.spot];
       b.disabled = !open || room < chip;
@@ -692,25 +708,27 @@ const party = (() => {
     if (spin?.landed) {
       const n = spin.number;
       const won = results[state.you];
-      note = `${n}${n ? ` ${wheels.colourOf(n)}` : ""}. ${won === undefined ? "You sat this one out." : won > 0 ? `You won ${won}.` : won < 0 ? `You lost ${-won}.` : "You broke even."}`;
+      note = `${n}${n ? ` ${wheels.colourOf(n)}` : ""}. ${amHost() ? tableTalk(results) : won === undefined ? "You sat this one out." : won > 0 ? `You won ${won}.` : won < 0 ? `You lost ${-won}.` : "You broke even."}`;
       if (before?.roulette?.spin && !before.roulette.spin.landed && won) (won > 0 ? sound.win : sound.lose)();
     } else if (spin) note = "No more bets.";
+    else if (amHost()) note = betsIn(locked);
     else if (isLocked) {
-      const left = state.players.filter((p) => p.online && !locked.includes(p.id));
+      const left = contestants().filter((p) => p.online && !locked.includes(p.id));
       note = `Waiting for ${left.length === 1 ? left[0].name : `${left.length} people`}.`;
     } else note = stake > spendable(me()) ? `You've bet ${stake}. Lose and you'll be in debt.` : room < RULES.chips[0] && !stake ? `You're too deep in debt to bet.` : `You can bet up to ${Math.max(0, room)} more.`;
     $("roundNote").textContent = note;
     show("lockBtn", open);
     $("lockBtn").textContent = stake ? `Lock in ${stake}` : "Sit this one out";
     show("clearBtn", open && stake);
-    show("closeBetsBtn", hosting() && !spin && isLocked);
+    show("chips", !amHost());
+    show("closeBetsBtn", hosting() && !spin && (isLocked || amHost()));
     if (!rolling) (function frame() {
       const r = scene === "roulette" && state?.roulette;
       rolling = !!r && wheels.roulette($("rouletteCanvas"), r.spin, r.history.at(-1) ?? null, now());
       if (rolling) requestAnimationFrame(frame);
     })();
     crew.bets(before?.roulette, state.roulette);
-    crew.roulette(() => state?.roulette && { ...state.roulette, players: state.players, you: state.you, age: sinceOpened("roulette", JavlaGame.TIMES.tableIn) ?? Infinity });
+    crew.roulette(() => state?.roulette && { ...state.roulette, players: contestants(), host: presenter(), you: state.you, age: sinceOpened("roulette", JavlaGame.TIMES.tableIn) ?? Infinity });
   }
   $("lockBtn").onclick = () => send("lock");
   $("clearBtn").onclick = () => send("clearBets");
@@ -738,7 +756,7 @@ const party = (() => {
     b.onclick = () => { send("back", { horse: state.race.bets[state.you].horse, amount: value }); sound.chip(); };
     $("raceChips").append(b);
   }
-  const onCourse = () => state?.race && { ...state.race, players: state.players, you: state.you, races: RULES.races, age: sinceOpened("race", JavlaGame.TIMES.paddockIn) ?? Infinity };
+  const onCourse = () => state?.race && { ...state.race, players: contestants(), host: presenter(), you: state.you, races: RULES.races, age: sinceOpened("race", JavlaGame.TIMES.paddockIn) ?? Infinity };
   let parading = false, filmed = null;
   function watch({ at }) { // the race itself, over the whole screen
     if (filmed === at) return;
@@ -755,7 +773,7 @@ const party = (() => {
     entering("race", opens, race);
     betClock();
     const mine = bets[you], stake = mine?.amount || 0, limit = JavlaGame.raceLimit(me());
-    const isLocked = locked.includes(you), open = !run && !isLocked;
+    const isLocked = locked.includes(you), open = !run && !isLocked && !amHost();
     $("raceTitle").textContent = RULES.races > 1 ? `Race ${round} of ${RULES.races}` : "The big race";
     $("pastWinners").replaceChildren(...winners.map((i) => { const li = el("li", `${i + 1} ${runners[i].name}`); li.style.setProperty("--silk", horses.FIELD[i].silk); return li; }));
     runners.forEach(({ b, odds: price, stake: mark, pins, name }, i) => {
@@ -770,10 +788,11 @@ const party = (() => {
       pins.replaceChildren(...backers.slice(0, most).map(pin), ...(backers.length > most ? [el("i", `+${backers.length - most}`, "pin more")] : []));
     });
     [...$("raceChips").children].forEach((b, i) => { b.disabled = !open || !mine || stake + RULES.chips[i] > limit; });
-    const left = state.players.filter((p) => p.online && !locked.includes(p.id));
+    const left = contestants().filter((p) => p.online && !locked.includes(p.id));
     const won = results?.[you], on = mine && runners[mine.horse].name;
-    $("raceNote").textContent = run?.landed ? `${runners[run.order[0]].name} won. ${won === undefined ? "You sat this one out." : won > 0 ? `You won ${won}.` : `You lost ${-won}.`}`
+    $("raceNote").textContent = run?.landed ? `${runners[run.order[0]].name} won. ${amHost() ? tableTalk(results) : won === undefined ? "You sat this one out." : won > 0 ? `You won ${won}.` : `You lost ${-won}.`}`
       : run ? "And they're off!"
+      : amHost() ? betsIn(locked)
       : isLocked ? `${stake ? `${stake} on ${on}. ` : "You're sitting this one out. "}Waiting for ${left.length === 1 ? left[0].name : `${left.length} people`}.`
       : limit < RULES.chips[0] ? "You're too deep in debt to bet. Enjoy the race."
       : !mine ? "Pick a horse."
@@ -782,7 +801,8 @@ const party = (() => {
     show("raceLockBtn", open);
     $("raceLockBtn").textContent = stake ? `Lock in ${stake}` : "Sit this one out";
     show("raceClearBtn", open && stake);
-    show("raceGoBtn", hosting() && isLocked && !run);
+    show("raceChips", !amHost());
+    show("raceGoBtn", hosting() && (isLocked || amHost()) && !run);
     if (run && now() - run.at < JavlaGame.TIMES.raceRun + JavlaGame.TIMES.raceRest - 400) watch(run);
     if (!parading) (function frame() {
       parading = scene === "race" && !!state?.race;
@@ -823,7 +843,7 @@ const party = (() => {
     show("lotPenalty", penalty);
     $("lotPenalty").textContent = `Penalty: whoever wins this has to ${penalty} at the award show.`;
 
-    const people = [me(), ...state.players.filter((p) => p !== me())];
+    const people = [me(), ...contestants().filter((p) => p !== me())];
     const options = people.map((p) => `${p.id === state.you ? "myself" : p.name}${debtOf(p) ? " (in debt)" : ""}`);
     if ($("bidFor").dataset.options !== options.join("\n")) {
       const chosen = $("bidFor").value;
@@ -841,25 +861,31 @@ const party = (() => {
       b.setAttribute("aria-label", `Bid ${total}`);
       b.disabled = !open || leading || total > have || total < amount + RULES.raise;
     }
-    const canBid = have >= RULES.raise; // stays in place between lots, so nothing jumps
+    const canBid = have >= RULES.raise && !amHost(); // stays in place between lots, so nothing jumps
     show("raises", canBid);
-    show("bidForField", canBid && state.players.length > 1);
+    show("bidForField", canBid && contestants().length > 1);
 
     $("priceLabel").textContent = open ? (amount ? "Highest bid" : "Bids start at") : amount ? "Sold for" : "No sale";
     $("price").textContent = amount || (open ? RULES.raise : "\u2013");
     const forWhom = mine && mine !== state.you ? ` for ${player(mine)?.name}` : "";
     $("lotNote").textContent = open ? (!amount ? "No bids yet. Who wants it?" : `Somebody in this room has it. Do I hear ${amount + RULES.raise}?`)
       : !amount ? "No takers. This one goes to nobody." : "Sold to somebody in this room. You'll see who at the award show.";
-    $("purse").textContent = mine ? (open ? `You're the highest bidder${forWhom}. Nobody else knows.` : `You got it${forWhom}. Keep a straight face.`)
-      : !open ? "" : target !== me() && debtOf(target) ? `${target.name} is in debt. Win this for them and they get a punishment.`
+    $("purse").textContent = amHost() ? (open ? "You're the auctioneer. Who leads is a secret, even to you." : "") : mine ? (open ? `You're the highest bidder${forWhom}. Nobody else knows.` : `You got it${forWhom}. Keep a straight face.`)
+      : !open ? "" : target !== me() ? `A gift for ${target.name}. Debt doesn't count for gifts, so there's no punishment.`
       : debtOf(me()) ? `You're in debt, but you can still bid up to ${have}. Win, and a punishment is waiting.`
-      : own < have ? `You have ${own}, but you can bid up to ${have}. Win an award in debt and you get a punishment.` : `You have ${have}. Only you can see this.`;
+      : own < have ? `You can bid up to ${have}, more than you have. Win an award in debt and you get a punishment.` : "Only you can see your money.";
     $("purse").classList.toggle("leading", !!mine);
+
+    // Your own money, for your eyes only. What is in your top bid is counted apart
+    show("wallet", !amHost());
+    $("walletSum").textContent = signed(me().points);
+    $("walletSum").classList.toggle("owes", !!debtOf(me()));
+    $("walletNote").textContent = paying && open ? `${paying} more in your bid` : debtOf(me()) ? "You're in debt" : "";
 
     const { power } = state;
     show("powerBtn", power);
     $("powerBtn").textContent = power === "steal" ? "Steal this award" : "Clear someone's debt";
-    $("powerBtn").disabled = power === "steal" ? !amount || !!mine : !state.players.some(debtOf);
+    $("powerBtn").disabled = power === "steal" ? !amount || !!mine : !contestants().some(debtOf);
     show("closeAuctionBtn", open && hosting());
 
     $("auction").classList.toggle("presenting", presenting);
@@ -882,7 +908,7 @@ const party = (() => {
         setTimeout(() => { if (going()) showcase.close({ canvas: $("lotShow"), clock: () => (now() - since) / 1000, going }); }, Math.max(0, since - now()));
       }
     }
-    Object.assign(lot, { prop, count, amount, sold: !!amount, people: state.players });
+    Object.assign(lot, { prop, count, amount, sold: !!amount, people: contestants(), host: presenter() });
     if (!selling) (function frame() {
       selling = scene === "auction" && !!state?.award;
       if (!selling) return;
@@ -905,12 +931,12 @@ const party = (() => {
   // The award is brought out first, over the whole screen, until the host opens the bidding
   let shown = null;
   function present(index) {
-    const { since, players: people, categories } = state;
+    const { since, categories } = state, people = contestants();
     if (shown === since) return;
     shown = since;
     const { name, description, penalty, prop } = categories[index];
     showcase.present({
-      canvas: $("lotShow"), people, lot: { name, description, penalty, prop, number: index + 1, of: categories.length },
+      canvas: $("lotShow"), people, host: presenter(), lot: { name, description, penalty, prop, number: index + 1, of: categories.length },
       clock: () => (now() - since) / 1000,
       left: () => (state?.phase === "auction" && state.award.index === index ? (now() - state.since) / 1000 : null),
       going: () => scene === "auction" && state?.award?.index === index && (shown === since)
@@ -942,8 +968,8 @@ const party = (() => {
   let welcomedTo = null, announced = null;
   // Who is there right now, for the scenes that draw them
   function onStage() {
-    const { award, categories, players, host } = state;
-    return { players, host: player(host), awards: categories.length, winner: (award?.opened && player(categories[award.index].result.id)) || null };
+    const { award, categories, players } = state;
+    return { players, host: presenter(), awards: categories.length, winner: (award?.opened && player(categories[award.index].result.id)) || null };
   }
   // The host holds up the envelope, and opens it. Once it has shown the name, the winner gets the stage.
   function announce() {
@@ -963,7 +989,7 @@ const party = (() => {
     loadClip();
     const mate = result?.partner?.id;
     crew.ceremony(() => state?.phase === "reveal" && {
-      players: state.players, host: player(state.host), speech: state.award.speech, prop: state.categories[state.award.index].prop, punishment: state.categories[state.award.index].result?.punishment,
+      players: state.players, host: presenter(), speech: state.award.speech, prop: state.categories[state.award.index].prop, punishment: state.categories[state.award.index].result?.punishment,
       out: state.award.opened && !busy, winner: player(state.categories[state.award.index].result.id) || null,
       partner: player(state.categories[state.award.index].result.partner?.id) || null
     });
@@ -1046,7 +1072,7 @@ const party = (() => {
     const picking = mine && pair && !result.partner && winner.id === state.you;
     show("partnerField", picking);
     if (picking) {
-      const others = state.players.filter((p) => p !== winner), key = others.map((p) => p.id).join();
+      const others = contestants().filter((p) => p !== winner), key = others.map((p) => p.id).join();
       if ($("partnerPick").dataset.key !== key) {
         $("partnerPick").dataset.key = key;
         $("partnerPick").replaceChildren(el("option", "Who carried you?"), ...others.map((p) => { const o = el("option", p.name); o.value = p.id; return o; }));
@@ -1079,7 +1105,7 @@ const party = (() => {
       return li;
     }));
     show("goodbyeBtn", hosting());
-    crew.finale(() => state?.phase === "finale" && state);
+    crew.finale(() => state?.phase === "finale" && { players: contestants(), host: presenter(), categories: state.categories });
     if (before?.phase === "reveal") { sound.fanfare(); cash(); }
   }
   $("goodbyeBtn").onclick = () => send("goodbye");

@@ -812,7 +812,7 @@ lean: leap ? -0.28 * Math.sin(k * Math.PI) : 0, cheer: rides ? Math.max(wave, le
   // ---------- 3, 2, 1 ----------
   // The crew lines up on the coast road and strikes a pose on every number. On GO they jump,
   // and the car comes drifting through (see party.js).
-  function countdown({ people, clock, going }) {
+  function countdown({ people, host, clock, going }) {
     const n = people.length;
     let back, beat = Math.ceil(clock()) - 1;
     const palm = (g, x, y, s, lean) => {
@@ -905,11 +905,12 @@ lean: leap ? -0.28 * Math.sin(k * Math.PI) : 0, cheer: rides ? Math.max(wave, le
         g.fillStyle = linear(g, 0, -m, 0, m, go ? ["#f4fff0", "#7dffb0", "#1d9c9c"] : ["#fff3c9", "#ffb15e", "#ff4f93", "#7a2bb0"]);
         g.fillText(text, 0, 0);
         g.restore();
-        // The crew, in as many rows as it takes
+        // The host stands on the left, a bit closer, counting down. The players are in as many rows as it takes
+        const mid = c + w * 0.08;
         const rows = Math.ceil(n / (w < h ? 4 : 8)), per = Math.ceil(n / rows);
-        const tall = Math.min(h * (rows > 2 ? 0.24 : rows > 1 ? 0.27 : 0.34), (w * 0.84) / per / 0.62);
+        const tall = Math.min(h * (rows > 2 ? 0.24 : rows > 1 ? 0.27 : 0.34), (w * 0.7) / per / 0.62);
         for (let r = 0; r < rows; r++) people.slice(r * per, (r + 1) * per).forEach((p, j, row) => {
-          const i = r * per + j, x = c + (j - (row.length - 1) / 2) * tall * 0.62 + (rows > 1 && r % 2 ? tall * 0.14 : 0);
+          const i = r * per + j, x = mid + (j - (row.length - 1) / 2) * tall * 0.62 + (rows > 1 && r % 2 ? tall * 0.14 : 0);
           const ground = h * 0.965 - (rows - 1 - r) * tall * 0.34;
           const hop = go ? Math.abs(Math.sin(since * 7 + i * 0.5)) * 0.16 : Math.exp(-since * 7) * 0.05;
           const pose = go ? { cheer: clamp(since * 6), talk: true, step: 0.06 } : POSES[(at + (r % 2)) % 3](i);
@@ -919,6 +920,14 @@ lean: leap ? -0.28 * Math.sin(k * Math.PI) : 0, cheer: rides ? Math.max(wave, le
           g.fill();
           cast.draw(g, x, ground, tall, p, { ...pose, bob: hop }, t + i);
         });
+        if (host) {
+          const size = Math.min(h * 0.36, w * 0.34), x = Math.max(size * 0.36, mid - Math.min(w * 0.4, per * tall * 0.31 + size * 0.45)), ground = h * 0.985;
+          g.fillStyle = "#00000050";
+          g.beginPath();
+          g.ellipse(x, ground, size * 0.22, size * 0.035, 0, 0, TURN);
+          g.fill();
+          cast.host(g, x, ground, size, host, { talk: since < 0.6, l: go ? [-0.3, -0.02] : [-0.26, 0.02 + 0.1 * clamp(since * 4)], bob: go ? Math.abs(Math.sin(since * 7)) * 0.1 : Math.exp(-since * 7) * 0.04 }, t);
+        }
         if (go && since < 0.12) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.7 * (1 - since / 0.12); g.fillStyle = "#ffffff"; g.fillRect(0, 0, w, h); g.globalAlpha = 1; }
       }
     });

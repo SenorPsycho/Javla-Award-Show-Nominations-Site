@@ -44,7 +44,7 @@ const crew = (() => {
   function wheel(get) {
     loop("wheelCrew", () => scene === "wheel" && !!get(), (g, w, h, t) => {
       queue.tick(t);
-      const { order, turn, spin, held, clock, prize } = get();
+      const { host, order, turn, spin, held, clock, prize } = get();
       const disc = $("wheelCanvas"), r = disc.clientWidth / 2;
       const cx = disc.offsetLeft + r, cy = disc.offsetTop + r;
       const roomy = cx - r > 210;
@@ -66,6 +66,13 @@ const crew = (() => {
         cast.draw(g, at.x, at.y, at.size, p, { step: at.step, bob: idle(t, i), cheer: landed > 0 ? 0.6 + 0.4 * Math.sin(t * 9 + i) : 0, r: landed < 0 ? [0.08, 0.13] : null }, t + i);
         g.globalAlpha = 1;
         if (s * 0.62 > 46 && i < perRow) cast.name(g, p.name, at.x, at.y + 15, 14);
+      }
+      // The host, past the one who spins. On a phone there is only room over the queue, so they stay out of it
+      const hostX = cx + r * 1.12 + tall * 0.95;
+      if (host && roomy && hostX + tall * 0.3 < w) {
+        const talk = spin ? spin.landed && (clock() - spin.at) / 1000 < 9 : Math.sin(t * 0.8) > 0;
+        cast.host(g, hostX, ground, tall * 0.94, host, { bob: idle(t, 8), talk, l: spin && !spin.landed ? [-0.24, 0.5] : [-0.34, 0.26 + 0.02 * Math.sin(t * 3)], cheer: 0 }, t);
+        cast.name(g, `${host.name}, your host`, hostX, ground + 17, 15);
       }
       const p = order[turn];
       if (!p) return;
@@ -105,7 +112,7 @@ const crew = (() => {
   function roulette(get) {
     loop("tableCrew", () => scene === "roulette" && !!get(), (g, w, h, t) => {
       table.tick(t);
-      const { players, locked, spin, results, you, age } = get();
+      const { host, locked, spin, results, you, age } = get(), players = [...(host ? [host] : []), ...get().players];
       const walking = !calm.matches && age < 5; // they come in from both sides, once the table is there
       for (const [at, play] of [[0.5, sound.whoosh], [1.5, sound.chip], [1.9, sound.chip], [4.1, sound.fanfare]]) if (age < 9 && heard < at && age >= at) play();
       heard = age;
@@ -143,9 +150,12 @@ const crew = (() => {
         else if (locked.includes(p.id)) Object.assign(pose, { l: [0.09, 0.42], r: [-0.09, 0.42] }); // arms crossed
         else pose.l = [-0.07, 0.44 + Math.sin(t * 1.4 + i * 2) * 0.03]; // thinking it over
         g.globalAlpha = p.online ? 1 : 0.45;
-        hands[p.id] = cast.draw(g, at.x, at.y, at.size, p, pose, t + i).r;
+        if (p === host) {
+          const talk = age > 4.1 && (results || spin ? Math.sin(t * 1.3) > 0.2 : Math.sin(t * 0.9) > 0);
+          cast.host(g, at.x, at.y, at.size * 1.06, p, { bob: pose.bob, step: pose.step, talk, l: [-0.32, 0.22 + 0.03 * Math.sin(t * 2.4)] }, t);
+        } else hands[p.id] = cast.draw(g, at.x, at.y, at.size, p, pose, t + i).r;
         g.globalAlpha = 1;
-        if (gap > 52) cast.name(g, p.id === you ? "You" : p.name.length > gap / 7 ? `${p.name.slice(0, Math.floor(gap / 7) - 1)}\u2026` : p.name, at.x, base - 5, 14);
+        if (gap > 52) cast.name(g, p === host ? "Host" : p.id === you ? "You" : p.name.length > gap / 7 ? `${p.name.slice(0, Math.floor(gap / 7) - 1)}\u2026` : p.name, at.x, base - 5, 14);
       });
       g.restore();
       for (const c of thrown) {
@@ -248,9 +258,7 @@ const crew = (() => {
       if (!holding) trophy(g, prop, standX, standTop - size * 0.03, size * 0.4, t);
 
       // The host reads out the envelope
-      const self = winner && host && winner.id === host.id;
-      const helps = out && partner && host && partner.id === host.id;
-      if (host && !(out && self) && !helps) {
+      if (host) {
         const pose = { bob: idle(t, 1), r: [0.12, 0.44], l: [-0.12, 0.44] };
         if (out && !winner) Object.assign(pose, { sad: true, l: [-0.36, 0.3], r: [0.36, 0.3] });
         else if (out) { const clap = Math.abs(Math.sin(t * 9)) * 0.06; Object.assign(pose, { l: [-0.02 - clap, 0.36], r: [0.02 + clap, 0.36] }); }
@@ -274,9 +282,9 @@ const crew = (() => {
 
       let speaking = null;
       if (out && winner) {
-        // In from the side (or from the host's place), to the trophy, then over to the mic
+        // In from the side, to the trophy, then over to the mic
         const pick = standX - size * 0.32;
-        const from = self ? hostX : -size * 0.4;
+        const from = -size * 0.4;
         const toStand = clamp(since / WALK), toMic = clamp((since - WALK - GRAB) / 0.7);
         const x = from + (pick - from) * toStand + (micX - pick) * toMic;
         const walking = since < WALK || (toMic > 0 && toMic < 1);
@@ -303,7 +311,7 @@ const crew = (() => {
         };
         const came = calm.matches ? 60 : now - show.partnerAt;
         if (partner) { // dragged up from the side, to stand next to the winner
-          const px = micX - size * (small ? 0.42 : 0.62), fromX = helps ? hostX : -size * 0.4, there = clamp(came / 1.8);
+          const px = micX - size * (small ? 0.42 : 0.62), fromX = -size * 0.4, there = clamp(came / 1.8);
           const pose2 = there < 1 ? { step: Math.sin(t * 11) * 0.12, l: [-0.3, 0.1], r: [0.3, 0.1] } : { bob: idle(t, 5), l: [-0.26, 0.02 + Math.sin(t * 6) * 0.08 * (came < 5)] };
           if (came > 5) delete pose2.l;
           pose2.talk = speaks(partner.id);
@@ -362,14 +370,18 @@ const crew = (() => {
   // Winners in front with what they won, everyone else clapping behind them.
   function finale(get) {
     loop("lineUp", () => scene === "finale" && !!get(), (g, w, h, t) => {
-      const { players, categories } = get();
+      const { players, host, categories } = get();
       const won = players.map((p) => [p, categories.filter((c) => c.result?.id === p.id || c.result?.partner?.id === p.id)]);
       const front = won.filter(([, list]) => list.length), back = won.filter(([, list]) => !list.length);
+      const room = Math.min(h * 0.56, w * 0.2), wide = w - room, mid = room + wide / 2; // the host has the left end
       const line = (list, y, size, paint) => {
-        const gap = Math.min(size * 1.5, (w - size) / Math.max(1, list.length - 1));
-        list.forEach((entry, i) => paint(entry, w / 2 + (i - (list.length - 1) / 2) * gap, y, size, i, gap));
+        const gap = Math.min(size * 1.5, (wide - size) / Math.max(1, list.length - 1));
+        list.forEach((entry, i) => paint(entry, mid + (i - (list.length - 1) / 2) * gap, y, size, i, gap));
       };
-      const lead = Math.min(h * 0.56, w / Math.max(2.6, front.length * 0.8));
+      const lead = Math.min(h * 0.56, wide / Math.max(2.6, front.length * 0.8));
+      const tall = Math.max(lead, Math.min(room * 1.25, h * 0.5));
+      cast.host(g, room * 0.5, h - 20, tall, host, { bob: idle(t, 9), talk: Math.sin(t * 0.9) > -0.3, l: [-0.28, 0.1 + 0.03 * Math.sin(t * 2)] }, t);
+      cast.name(g, host.name, room * 0.5, h - 4, 15);
       line(back, h - 20 - lead * 0.28, lead * 0.72, ([p], x, y, size, i) => {
         const clap = Math.abs(Math.sin(t * 9 + i)) * 0.06;
         cast.draw(g, x, y, size, p, { bob: idle(t, i), l: [-0.02 - clap, 0.36], r: [0.02 + clap, 0.36] }, t + i);

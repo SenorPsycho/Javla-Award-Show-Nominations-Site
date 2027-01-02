@@ -158,52 +158,24 @@ const saleroom = (() => {
     g.restore();
   }
 
-  // talking: his mouth moves. point: his free hand goes out to the room, 0 to 1.
-  function auctioneer(g, x, swing, { t = 0, talking = false, point = 0 } = {}) {
+  // The host of the night sells the awards, with a moustache for the occasion. talking: their mouth
+  // moves. point: the free hand goes out to the room, 0 to 1. swing: the gavel, 1 is raised, 0 is on the block
+  const TALL = 66, FEET = 20;
+  function auctioneer(g, x, swing, { host, t = 0, talking = false, point = 0 } = {}) {
     g.save();
     g.translate(x, 0);
-    box(g, -13, -28, 26, 50, 8, "#12101c"); // tailcoat
-    poly(g, [[-6, -28], [6, -28], [0, -4]], "#fff8ea");
-    poly(g, [[-6, -26], [0, -23], [-6, -20]], "#c92a55");
-    poly(g, [[6, -26], [0, -23], [6, -20]], "#c92a55");
-    g.beginPath();
-    g.arc(0, -39, 10, 0, TURN);
-    g.fillStyle = "#e8b48f";
-    g.fill();
-    box(g, -10, -51, 20, 7, 3, "#2a1a14");
-    for (const [hx, hy] of [[-10, -46], [10, -46], [-6, -51.5], [0, -52.5], [6, -51.5]]) dot(g, hx, hy, 3.2, "#2a1a14"); // curls
-    g.fillStyle = "#ffcb72"; // half mask
-    g.beginPath();
-    g.ellipse(-4, -40, 5, 3.4, 0, 0, TURN);
-    g.ellipse(4, -40, 5, 3.4, 0, 0, TURN);
-    g.fill();
-    g.fillStyle = "#12101c";
-    for (const ex of [-4, 4]) { g.beginPath(); g.arc(ex, -40, 1.5, 0, TURN); g.fill(); }
-    g.beginPath(); // his mouth
-    g.ellipse(0, -33.5, 2.6, talking ? 0.8 + 1.7 * Math.abs(Math.sin(t * 13)) : 0.6, 0, 0, TURN);
-    g.fillStyle = "#5a1c24";
-    g.fill();
-    box(g, -2.1, -37.6, 4.2, 2.9, 0.7, "#1a0f0c"); // a toothbrush moustache, like Chaplin's
-    g.save(); // his free arm
-    g.translate(11, -20);
-    g.rotate(1.25 - point * 1.5 + (talking ? Math.sin(t * 5) * 0.12 : 0));
-    box(g, -3, -4, 27, 8, 4, "#12101c");
-    dot(g, 26, 0, 4, "#e8b48f");
-    g.restore();
-    // The arm with the gavel. swing: 1 is raised, 0 is on the block
+    const unit = (hx, hy) => [hx / TALL, 0.97 + (hy - FEET) / TALL];
+    const a = -0.1 + swing * 1.15, hx = -11 - 26 * Math.cos(a), hy = -20 - 26 * Math.sin(a); // where the gavel's hand is
+    const b = 1.25 - point * 1.5 + (talking ? Math.sin(t * 5) * 0.12 : 0);
+    cast.draw(g, 0, FEET, TALL, host || { colour: 0, hat: 0 }, { seated: true, tash: true, talk: talking, l: unit(hx, hy), r: unit(11 + 26 * Math.cos(b), -20 + 26 * Math.sin(b)) }, t);
     g.save();
     g.translate(-11, -20);
-    g.rotate(-0.1 + swing * 1.15);
-    box(g, -25, -4, 27, 8, 4, "#12101c");
-    g.beginPath();
-    g.arc(-26, 0, 4, 0, TURN);
-    g.fillStyle = "#e8b48f";
-    g.fill();
-    box(g, -46, -1.5, 20, 3, 1, "#8a4d16");
+    g.rotate(a);
+    box(g, -46, -1.5, 18, 3, 1, "#8a4d16");
     box(g, -53, -8, 9, 16, 2, "#5a2f1c");
     box(g, -53, -5, 9, 2, 0, "#ffcb72");
     g.restore();
-    // His desk
+    // The desk
     box(g, -62, -8, 26, 5, 2, "#7c4a2b");
     poly(g, [[-66, -3], [26, -3], [20, 78], [-60, 78]], paint(g, -60, 0, 24, 0, "#3a1c10", "#7c4a2b", "#4b2414"));
     box(g, -70, -5, 100, 7, 2, "#a8693c");
@@ -261,7 +233,7 @@ const saleroom = (() => {
     g.stroke();
   }
 
-  // lot: { prop, count, amount, bids, says, call, saidAt, bidAt, soldAt, sold, people }; times are seconds on the same clock as t
+  // lot: { prop, count, amount, bids, says, call, saidAt, bidAt, soldAt, sold, people, host }; times are seconds on the same clock as t
   function draw(canvas, lot, t) {
     const ratio = Math.min(devicePixelRatio, 2);
     const w = Math.round(canvas.clientWidth * ratio) || 600, h = Math.round(canvas.clientHeight * ratio) || 300;
@@ -295,7 +267,7 @@ const saleroom = (() => {
     if (lot.call && sinceSaid < 0.5 && sinceSold < 0) swing += Math.sin((sinceSaid / 0.5) * Math.PI) * 0.4; // going once, going twice
     if (sinceSold >= 0) swing = sinceSold < 0.25 ? 0.55 + sinceSold * 1.8 : sinceSold < 0.36 ? 1 - (sinceSold - 0.25) * 9 : sinceSold < 0.6 ? 0.3 * Math.sin(((sinceSold - 0.36) / 0.24) * Math.PI) : 0;
     const ax = half < 170 ? half * 0.55 : 105;
-    auctioneer(g, ax, Math.max(0, swing), { t, talking: sinceSaid < 1.3, point: sinceSold > 0 ? 0 : Math.max(0, 1 - Math.abs(sinceBid - 0.5) / 0.6) });
+    auctioneer(g, ax, Math.max(0, swing), { host: lot.host, t, talking: sinceSaid < 1.3, point: sinceSold > 0 ? 0 : Math.max(0, 1 - Math.abs(sinceBid - 0.5) / 0.6) });
     if (lot.says) { // what he's calling
       const k = Math.min(1, Math.max(0, sinceSaid) * 6), size = half < 170 ? 11 : 13;
       g.font = `700 ${size}px "Barlow Condensed", sans-serif`;

@@ -5,7 +5,7 @@ globalThis.JavlaGame = (() => {
   // ---------- Numbers to tune ----------
   const RULES = {
     minPlayers: 2,
-    maxPlayers: 15,
+    maxPlayers: 15, // and the host, who runs the show and doesn't play
     startPoints: 10000,
     // "?" is a mystery slice. Each game hides one power-up behind each of the two.
     wheel: [5000, -2500, 10000, "?", 2500, -5000, 7500, -1000, "?", 15000, -2500, 1000],
@@ -19,7 +19,7 @@ globalThis.JavlaGame = (() => {
     looks: 15 // how many colours, and how many hats, there are to pick from (see characters.js)
   };
   const TIMES = { countdown: 3650, welcome: 15500, wheelSpin: 6500, wheelRest: 3500, lift: 16500, tableIn: 6200, chase: 19000, paddockIn: 6200, betting: 40000, rouletteSpin: 8000, rouletteRest: 5000, raceRun: 45000, raceRest: 7500, twist: 20000, present: 7500, gala: 17500, envelope: 8600, auction: 25000, lastCall: 8000, sold: 6500, limo: 11600, speech: 75000, momentIntro: 10500 };
-  const VERSION = 10; // raise this when a change makes a show that is already running unreadable
+  const VERSION = 11; // raise this when a change makes a show that is already running unreadable
   const POWERS = ["clear", "steal"];
   const MOVES = ["raise", "bow", "cry", "moo", "punish"]; // what a winner can do on stage
   const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
@@ -67,24 +67,37 @@ globalThis.JavlaGame = (() => {
   const bidLimit = (p, paying = 0) => Math.max(RULES.bidMin, p.points + paying);
   const raceLimit = (p) => Math.max(0, p.points + RULES.maxDebt);
   const find = (game, id) => game.players.find((p) => p.id === id);
+  // game.players is everyone in the room. The presenter is the host of the night: on screen all the
+  // time, but never in the games. game.host has the buttons. That's the presenter too, except when
+  // they drop out in the middle of a show: then a player can stand in, and plays on, until they're back.
+  const contestants = (game) => game.players.filter((p) => p.id !== game.presenter);
   const everyoneLocked = (game, locked) => {
-    const here = game.players.filter((p) => p.online);
+    const here = contestants(game).filter((p) => p.online);
     return here.length > 0 && here.every((p) => locked[p.id]);
   };
 
   const freshAwards = (awards) => awards.map(({ name, description, prop, penalty, pair }) => ({ name, description, prop, penalty, pair, result: null }));
   function create(code, awards, moment = null) {
-    return { moment, version: VERSION, code, host: null, phase: "lobby", players: [], categories: freshAwards(awards), nextId: 1, timer: null };
+    return { moment, version: VERSION, code, host: null, presenter: null, phase: "lobby", players: [], categories: freshAwards(awards), nextId: 1, timer: null };
   }
   const nameTaken = (game, name, except) => game.players.some((p) => p !== except && p.name.toLowerCase() === name.toLowerCase());
 
-  // What someone looks like. No two people wear the same colour.
+  // What someone looks like. No two players wear the same colour. The host can wear anything.
   const isLook = (n) => Number.isInteger(n) && n >= 0 && n < RULES.looks;
-  const wearing = (game, colour, except) => game.players.some((p) => p !== except && p.colour === colour);
+  const wearing = (game, colour, who) => who.id !== game.presenter && contestants(game).some((p) => p !== who && p.colour === colour);
   function dressUp(game, p, look) {
     const free = Array.from({ length: RULES.looks }, (_, i) => i).filter((i) => !wearing(game, i, p));
     p.colour = free.includes(look?.colour) ? look.colour : free[random(free.length)];
     p.hat = isLook(look?.hat) ? look.hat : random(RULES.looks);
+  }
+
+  // Before the show, whoever has the buttons is the host of the night. Once it runs, that stays the same person.
+  function setHost(game, id) {
+    const old = find(game, game.presenter);
+    game.host = id;
+    if (game.phase !== "lobby" && find(game, game.presenter)) return;
+    game.presenter = id;
+    if (old && old.id !== id) dressUp(game, old, old); // now a player, so their colour may be taken
   }
 
   // Seats a player, or gives a returning one their seat back.
@@ -92,20 +105,21 @@ globalThis.JavlaGame = (() => {
     const known = token && game.players.find((p) => p.token === token);
     if (known) {
       known.online = true;
+      if (known.id === game.presenter) game.host = known.id;
       return known;
     }
     name = text(name, 16);
     if (!name) refuse("Type a name first.");
     if (game.phase === "lobby") { // someone who left before the show doesn't keep their name or a full lobby's seat
-      const full = game.players.length >= RULES.maxPlayers;
+      const full = contestants(game).length >= RULES.maxPlayers;
       game.players = game.players.filter((p) => p.online || (!full && p.name.toLowerCase() !== name.toLowerCase()));
     }
-    if (game.players.length >= RULES.maxPlayers) refuse(`This lobby is full. It holds ${RULES.maxPlayers} people.`);
+    if (find(game, game.presenter) && contestants(game).length >= RULES.maxPlayers) refuse(`This lobby is full. It holds ${RULES.maxPlayers} players.`);
     if (nameTaken(game, name)) refuse("Someone here already has that name. Pick another.");
     const player = { id: "p" + game.nextId++, token: newToken, name, points: RULES.startPoints, power: null, online: true };
     dressUp(game, player, look);
     game.players.push(player);
-    if (!find(game, game.host)) game.host = player.id; // the first one in runs the show
+    if (!find(game, game.host)) setHost(game, game.players.find((p) => p.online).id); // the first one in runs the show
     if (game.phase === "wheel") { if (!game.ready || !game.wheel.open) game.wheel.order.push(player.id); }
     return player;
   }
@@ -128,7 +142,7 @@ globalThis.JavlaGame = (() => {
   }
   function startWheel(game) {
     game.phase = "wheel";
-    game.wheel = { order: shuffle(game.players.map((p) => p.id)), turn: 0, spin: null, rest: 0, open: false };
+    game.wheel = { order: shuffle(contestants(game).map((p) => p.id)), turn: 0, spin: null, rest: 0, open: false };
     hold(game); // nobody spins until the host opens the wheel
   }
   function spinWheel(game, now, way) {
@@ -278,7 +292,7 @@ globalThis.JavlaGame = (() => {
     game.phase = "reveal";
     game.award = { index, opened: false, at: now, openedAt: null }; // at: when the host holds up this envelope
   }
-  // Winning in debt costs something else: a random punishment, a new one every time
+  // Winning in debt costs something else: a random punishment, a new one every time. A gift is always free of it
   function punish(game, winner, result) {
     const all = globalThis.JAVLA_PUNISHMENTS || [], used = game.categories.map((c) => c.result?.punishment?.do);
     const fresh = all.filter((p) => !used.includes(p.do)), from = fresh.length ? fresh : all;
@@ -323,7 +337,7 @@ globalThis.JavlaGame = (() => {
   const ACTIONS = {
     start(game, me, _, now) {
       need(game.phase === "lobby", "The show has already started.");
-      need(game.players.filter((p) => p.online).length >= RULES.minPlayers, `You need at least ${RULES.minPlayers} people.`);
+      need(contestants(game).filter((p) => p.online).length >= RULES.minPlayers, `You need at least ${RULES.minPlayers} players, and the host doesn't play.`);
       game.players = game.players.filter((p) => p.online);
       startWelcome(game, now);
     },
@@ -343,7 +357,7 @@ globalThis.JavlaGame = (() => {
     leave(game, me) {
       need(game.phase === "lobby", "You can only leave before the show starts.");
       game.players = game.players.filter((p) => p !== me);
-      if (game.host === me.id) game.host = (game.players.find((p) => p.online) || game.players[0])?.id || null;
+      if (game.host === me.id) setHost(game, (game.players.find((p) => p.online) || game.players[0])?.id || null);
     },
     remove(game, me, { id }) {
       need(game.phase === "lobby" && id !== me.id, "You can only remove people before the show starts.");
@@ -430,7 +444,7 @@ globalThis.JavlaGame = (() => {
     bid(game, me, { on, amount }, now) {
       need(game.phase === "auction", "The bidding is closed.");
       const target = find(game, on);
-      need(target && Number.isInteger(amount) && amount > 0, "That isn't a bid.");
+      need(target && target.id !== game.presenter && Number.isInteger(amount) && amount > 0, "That isn't a bid.");
       const { award } = game;
       const { top } = award;
       need(!(top?.owner === me.id && top.on === on), "You're already the highest bidder.");
@@ -477,7 +491,7 @@ globalThis.JavlaGame = (() => {
       Object.assign(game.award, { opened: true, openedAt: now });
       const { result } = game.categories[game.award.index], winner = find(game, result.id);
       if (!result.id) return;
-      if (winner && debtOf(winner)) punish(game, winner, result);
+      if (winner && debtOf(winner) && !result.gift) punish(game, winner, result);
       game.award.speech = { ends: now + TIMES.envelope + TIMES.speech, line: "", said: 0, by: null, move: null, moves: 0, mover: null, mooed: false, punished: false };
       game.timer = { at: now + TIMES.envelope + TIMES.speech, next: "endSpeech" };
     },
@@ -499,7 +513,7 @@ globalThis.JavlaGame = (() => {
       const { pair, result } = game.categories[game.award.index];
       const other = find(game, id);
       need(pair && result.id === me.id && !result.partner, "You can't bring anyone up right now.");
-      need(other && other !== me, "Pick somebody else.");
+      need(other && other !== me && other.id !== game.presenter, "Pick somebody else.");
       result.partner = { id: other.id, name: other.name };
     },
     thanks(game, me) {
@@ -526,19 +540,23 @@ globalThis.JavlaGame = (() => {
       need(game.phase !== "lobby", "The show hasn't started yet.");
       Object.assign(game, { phase: "lobby", timer: null, ready: false, wheel: null, roulette: null, race: null, award: null });
       game.players = game.players.filter((p) => p.online);
+      if (!find(game, game.presenter)) setHost(game, game.host); // the stand-in hosts the next one
     },
     takeHost(game, me) {
       need(!find(game, game.host)?.online, "The host is still here.");
-      game.host = me.id;
+      setHost(game, me.id);
     },
     giveHost(game, me, { id }) {
+      need(game.phase === "lobby", "You can only hand over the show before it starts.");
       need(find(game, id)?.online, "They aren't here right now.");
-      game.host = id;
+      setHost(game, id);
     }
   };
   const OPEN = new Set(["twist", "present", "auction", "sold", "limo", "gala", "reveal", "moment", "finale", "goodbye"]); // the surprises are out
   const SECRET = new Set(["present", "auction", "sold", "limo", "gala", "reveal", "moment"]); // who bid and who won is not
   const HOST_ONLY = new Set(["start", "remove", "onward", "closeBets", "closeAuction", "openEnvelope", "nextAward", "skipMoment", "goodbye", "again", "giveHost"]);
+
+  const PLAYERS_ONLY = new Set(["bet", "clearBets", "lock", "back", "bid", "clearDebt", "steal"]);
 
   function act(game, id, message, now) {
     const me = find(game, id);
@@ -546,6 +564,7 @@ globalThis.JavlaGame = (() => {
     const action = message?.do;
     need(typeof action === "string" && Object.hasOwn(ACTIONS, action), "Unknown action.");
     need(!HOST_ONLY.has(action) || me.id === game.host, "Only the host can do that.");
+    need(!PLAYERS_ONLY.has(action) || me.id !== game.presenter, "You're hosting tonight, so you don't play.");
     ACTIONS[action](game, me, message, now);
   }
 
@@ -555,7 +574,7 @@ globalThis.JavlaGame = (() => {
     const me = find(game, id);
     const { phase, wheel, roulette, race, award } = game;
     return {
-      now, code: game.code, phase, since: game.since, ready: !!game.ready, host: game.host, you: id,
+      now, code: game.code, phase, since: game.since, ready: !!game.ready, host: game.host, presenter: game.presenter, you: id,
       players: game.players.map((p) => ({ id: p.id, name: p.name, colour: p.colour, hat: p.hat, points: SECRET.has(phase) && p !== me ? shown(p) : p.points, online: p.online, mystery: !OPEN.has(phase) && !!p.power })),
       power: (OPEN.has(phase) && me?.power) || null, // until the twist, not even its owner knows
       news: game.news || null,
