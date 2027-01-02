@@ -67,7 +67,7 @@ const net = (() => {
     };
   }
 
-  function practice(name, look, events, bots = 4) {
+  function practice(name, look, events, bots = 14) {
     const Game = JavlaGame;
     const game = Game.create("BOTS", JAVLA_AWARDS, JAVLA_MOMENT);
     const me = Game.join(game, name, null, "me", look);
